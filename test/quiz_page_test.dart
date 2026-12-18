@@ -116,6 +116,41 @@ void main() {
     await _teardown(tester, ctrl);
   });
 
+  testWidgets('typing a keyword searches automatically without tapping the search button', (tester) async {
+    _useDesktopViewport(tester);
+    final queries = <String>[];
+    final service = TikuSearchService(fetcher: (uri) async {
+      final q = uri.queryParameters['q'] ?? '';
+      queries.add(q);
+      if (q.contains('七绝圣手')) return _jsonp([_questionJson]);
+      return _jsonp(const []);
+    });
+    final ctrl = AppController(storage: _MemStorage());
+    await tester.pumpWidget(_harness(ctrl, service: service));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '七绝');
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.enterText(find.byType(TextField), '七绝圣手');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(queries, isEmpty);
+    expect(find.text('正在搜索官方题库…'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 200));
+    await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+    expect(queries, ['七绝圣手']);
+    expect(find.text('王昌龄'), findsOneWidget);
+
+    // Clearing the field resets the result state without issuing a request.
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(find.text('输入关键词开始查题'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(queries, ['七绝圣手']);
+
+    await _teardown(tester, ctrl);
+  });
+
   testWidgets('category chip re-runs the search and shows the scoped empty state', (tester) async {
     _useDesktopViewport(tester);
     final uris = <Uri>[];

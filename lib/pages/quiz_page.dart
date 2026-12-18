@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +45,8 @@ class _QuizPageState extends State<QuizPage> {
   bool _searching = false;
   bool _queryInvalid = false;
   QuizSearchOutcome? _outcome;
+  Timer? _searchDebounce;
+  static const Duration _autoSearchDelay = Duration(milliseconds: 350);
 
   int _watchToken = 0;
   DesktopWindow? _target;
@@ -58,6 +62,7 @@ class _QuizPageState extends State<QuizPage> {
   void dispose() {
     _watchToken++;
     _searchSeq++;
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -67,7 +72,26 @@ class _QuizPageState extends State<QuizPage> {
   /* 手动查询                                                          */
   /* ---------------------------------------------------------------- */
 
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    final query = value.trim();
+    _searchSeq++;
+    if (query.isEmpty) {
+      setState(() {
+        _searching = false;
+        _outcome = null;
+        _queryInvalid = false;
+      });
+      return;
+    }
+    setState(() => _searching = true);
+    _searchDebounce = Timer(_autoSearchDelay, _submitSearch);
+  }
+
   Future<void> _submitSearch([String? keyword]) async {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
     if (keyword != null) {
       _searchCtrl.text = keyword;
       _searchCtrl.selection = TextSelection.collapsed(offset: keyword.length);
@@ -398,9 +422,9 @@ class _QuizPageState extends State<QuizPage> {
                   controller: _searchCtrl,
                   focusNode: _searchFocus,
                   height: 42,
-                  hintText: '输入题目关键词，如「七绝圣手」，回车搜索',
+                  hintText: '输入题目关键词，如「七绝圣手」，自动搜索',
                   prefix: const Icon(Icons.search_rounded, size: 17, color: T.muted),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: _onSearchChanged,
                   onSubmitted: (_) => _submitSearch(),
                 ),
               ),
