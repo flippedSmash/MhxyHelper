@@ -72,7 +72,7 @@ void main() {
       final ctrl = _make();
       ctrl.openQuiz();
       expect(ctrl.view, isA<QuizView>());
-      expect(ctrl.contextLabel, '科举会试答题器');
+      expect(ctrl.contextLabel, '梦幻答题器');
       expect(ctrl.statusHint, contains('官方题库'));
 
       ctrl.backToHome();

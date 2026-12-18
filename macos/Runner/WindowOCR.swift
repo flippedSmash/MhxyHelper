@@ -75,12 +75,15 @@ final class WindowOCR {
     return out
   }
 
+  private static let previewMaxDimension = 640
+
   private func ocrWindow(_ arguments: Any?, result: @escaping FlutterResult) {
     guard let args = arguments as? [String: Any],
           let windowId = (args["windowId"] as? NSNumber)?.uint32Value else {
       result(FlutterError(code: "bad_args", message: "缺少窗口 id", details: nil))
       return
     }
+    let needImage = (args["needImage"] as? NSNumber)?.boolValue ?? false
     guard CGPreflightScreenCaptureAccess() else {
       result(FlutterError(code: "no_access", message: "未开启屏幕录制权限", details: nil))
       return
@@ -97,14 +100,14 @@ final class WindowOCR {
         }
         return
       }
-      let payload = Self.recognize(image)
+      let payload = Self.recognize(image, includeImage: needImage)
       DispatchQueue.main.async {
         result(payload)
       }
     }
   }
 
-  private static func recognize(_ image: CGImage) -> [String: Any] {
+  private static func recognize(_ image: CGImage, includeImage: Bool = false) -> [String: Any] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = true
@@ -114,7 +117,11 @@ final class WindowOCR {
     do {
       try handler.perform([request])
     } catch {
-      return ["width": image.width, "height": image.height, "lines": [] as [[String: Any]]]
+      var fallback: [String: Any] = ["width": image.width, "height": image.height, "lines": [] as [[String: Any]]]
+      if includeImage, let preview = Self.previewImage(from: image) {
+        fallback["image"] = preview
+      }
+      return fallback
     }
     let observations = request.results ?? []
     var lines: [(text: String, x: Double, y: Double, w: Double, h: Double)] = []
@@ -138,6 +145,42 @@ final class WindowOCR {
     let payloadLines: [[String: Any]] = lines.map {
       ["text": $0.text, "x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h]
     }
-    return ["width": image.width, "height": image.height, "lines": payloadLines]
+    var payload: [String: Any] = ["width": image.width, "height": image.height, "lines": payloadLines]
+    if includeImage, let preview = Self.previewImage(from: image) {
+      payload["image"] = preview
+    }
+    return payload
+  }
+
+  /// 将窗口截图缩到最长边 640 像素，输出自上而下的 RGBA 字节供 Flutter 做图标匹配。
+  private static func previewImage(from image: CGImage) -> [String: Any]? {
+    let width = image.width
+    let height = image.height
+    guard width > 0, height > 0 else { return nil }
+    let scale = min(1.0, Double(previewMaxDimension) / Double(max(width, height)))
+    let targetWidth = max(1, Int((Double(width) * scale).rounded()))
+    let targetHeight = max(1, Int((Double(height) * scale).rounded()))
+    var bytes = [UInt8](repeating: 0, count: targetWidth * targetHeight * 4)
+    let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+      guard let context = CGContext(
+        data: buffer.baseAddress,
+        width: targetWidth,
+        height: targetHeight,
+        bitsPerComponent: 8,
+        bytesPerRow: targetWidth * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: bitmapInfo
+      ) else { return false }
+      context.interpolationQuality = .medium
+      context.draw(image, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
+      return true
+    }
+    guard drawn else { return nil }
+    return [
+      "width": targetWidth,
+      "height": targetHeight,
+      "rgba": FlutterStandardTypedData(bytes: Data(bytes)),
+    ]
   }
 }

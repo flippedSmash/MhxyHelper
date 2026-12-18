@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'tiku_search.dart' show normalizeQuizText;
 
 /// 原生 OCR 返回的一行文字（坐标归一化到 0–1，原点在左上角）。
@@ -22,6 +24,15 @@ class OcrSnapshot {
   const OcrSnapshot({this.width = 0, this.height = 0, this.lines = const []});
 
   bool get isEmpty => lines.isEmpty;
+}
+
+/// 原生截屏返回的降采样 RGBA 图像（像素按行排列，每像素 4 字节）。
+class CapturedImage {
+  final int width;
+  final int height;
+  final Uint8List rgba;
+
+  const CapturedImage({required this.width, required this.height, required this.rgba});
 }
 
 /// 从截屏文字中提取出的候选题干（可能包含整行、合并换行后的整句）。

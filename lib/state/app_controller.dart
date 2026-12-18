@@ -70,7 +70,7 @@ class AppController extends ChangeNotifier {
     if (v is ListPageView) return '鼠标键盘录制';
     if (v is RecordView) return '新建录制';
     if (v is EditorView) return '编辑脚本';
-    if (v is QuizView) return '科举会试答题器';
+    if (v is QuizView) return '梦幻答题器';
     return '工具箱';
   }
 
@@ -79,7 +79,7 @@ class AppController extends ChangeNotifier {
     if (v is ListPageView) return '快捷键在当前窗口聚焦时生效';
     if (v is RecordView) return '录制最长 10 秒，到时自动停止';
     if (v is EditorView) return '间隔与步骤修改保存后生效';
-    if (v is QuizView) return '题库来自梦幻西游官方题库 · 支持模糊查询与自动搜索';
+    if (v is QuizView) return '题库来自梦幻西游官方题库 · 支持手动搜索与自动答题';
     return '按已绑定的快捷键可直接执行脚本';
   }
 

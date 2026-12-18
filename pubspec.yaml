@@ -18,3 +18,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/quiz/yuanxiao.json
+    - assets/quiz/xueba.json
+    - assets/quiz/teacher.json
+    - assets/quiz/teacher/

@@ -205,6 +205,46 @@ bool CaptureWindow(HWND hwnd,
   return usable;
 }
 
+struct PreviewImage {
+  int width = 0;
+  int height = 0;
+  std::vector<uint8_t> rgba;
+};
+
+PreviewImage DownscaleToRgba(const std::vector<uint8_t>& pixels,
+                             int width,
+                             int height,
+                             int max_dimension = 640) {
+  PreviewImage out;
+  if (width <= 0 || height <= 0 ||
+      pixels.size() < static_cast<size_t>(width) * static_cast<size_t>(height) * 4) {
+    return out;
+  }
+  const double scale = std::min(
+      1.0, static_cast<double>(max_dimension) /
+               static_cast<double>(std::max(width, height)));
+  out.width = std::max(1, static_cast<int>(std::lround(width * scale)));
+  out.height = std::max(1, static_cast<int>(std::lround(height * scale)));
+  out.rgba.resize(static_cast<size_t>(out.width) * static_cast<size_t>(out.height) * 4);
+  for (int y = 0; y < out.height; ++y) {
+    const int sy = std::min(
+        height - 1,
+        static_cast<int>((static_cast<double>(y) + 0.5) * height / out.height));
+    for (int x = 0; x < out.width; ++x) {
+      const int sx = std::min(
+          width - 1,
+          static_cast<int>((static_cast<double>(x) + 0.5) * width / out.width));
+      const size_t src = (static_cast<size_t>(sy) * width + sx) * 4;
+      const size_t dst = (static_cast<size_t>(y) * out.width + x) * 4;
+      out.rgba[dst] = pixels[src + 2];
+      out.rgba[dst + 1] = pixels[src + 1];
+      out.rgba[dst + 2] = pixels[src];
+      out.rgba[dst + 3] = 0xFF;
+    }
+  }
+  return out;
+}
+
 winrt::Windows::Media::Ocr::OcrEngine CreateOcrEngine() {
   using winrt::Windows::Globalization::Language;
   using winrt::Windows::Media::Ocr::OcrEngine;
@@ -424,6 +464,7 @@ void WindowOcrBridge::EnqueueOcr(
 
   OcrRequest request;
   request.hwnd = reinterpret_cast<HWND>(static_cast<intptr_t>(window_id));
+  request.need_image = args_map != nullptr && MapBool(*args_map, "needImage", false);
   request.result = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
       result.release());
   {
@@ -462,16 +503,20 @@ void WindowOcrBridge::WorkerLoop() {
     int width = 0;
     int height = 0;
     std::vector<uint8_t> pixels;
+    PreviewImage preview;
     if (CaptureWindow(request.hwnd, &width, &height, &pixels)) {
       if (apartment_ready) {
         RecognizePixels(pixels, width, height, &lines);
+      }
+      if (request.need_image) {
+        preview = DownscaleToRgba(pixels, width, height);
       }
       ok = true;
     }
 
     auto result = request.result;
-    PostToPlatformThread([result, ok, width, height,
-                          lines = std::move(lines)]() mutable {
+    PostToPlatformThread([result, ok, width, height, lines = std::move(lines),
+                          preview = std::move(preview)]() mutable {
       if (!ok) {
         result->Error("capture_failed", "无法截取该窗口");
         return;
@@ -481,6 +526,14 @@ void WindowOcrBridge::WorkerLoop() {
       payload[flutter::EncodableValue("height")] = flutter::EncodableValue(height);
       payload[flutter::EncodableValue("lines")] =
           flutter::EncodableValue(std::move(lines));
+      if (preview.width > 0 && preview.height > 0) {
+        flutter::EncodableMap image;
+        image[flutter::EncodableValue("width")] = flutter::EncodableValue(preview.width);
+        image[flutter::EncodableValue("height")] = flutter::EncodableValue(preview.height);
+        image[flutter::EncodableValue("rgba")] =
+            flutter::EncodableValue(std::move(preview.rgba));
+        payload[flutter::EncodableValue("image")] = flutter::EncodableValue(std::move(image));
+      }
       result->Success(flutter::EncodableValue(std::move(payload)));
     });
   }

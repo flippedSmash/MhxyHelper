@@ -17,8 +17,8 @@ class _SoonTool {
 }
 
 const _SoonTool _quizTool = _SoonTool(
-  '科举会试答题器',
-  '输入题目关键词模糊查答案，也可选择答题窗口自动截屏搜索。',
+  '梦幻答题器',
+  '科举会试、教师节、元宵节题库，支持手动查题与窗口自动截屏答题。',
   Icons.quiz_outlined,
   Tone.accent,
 );

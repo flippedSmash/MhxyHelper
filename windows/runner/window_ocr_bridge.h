@@ -35,6 +35,7 @@ class WindowOcrBridge {
  private:
   struct OcrRequest {
     HWND hwnd = nullptr;
+    bool need_image = false;
     std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> result;
   };
 

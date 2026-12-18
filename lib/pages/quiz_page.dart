@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/festival_quiz.dart';
 import '../core/quiz_ocr.dart';
 import '../core/step_meta.dart';
 import '../core/tiku_search.dart';
@@ -22,12 +23,14 @@ const String _sourceHost = 'xyq.163.com/tools';
 class QuizPage extends StatefulWidget {
   final AppController controller;
   final TikuSearchService? searchService;
+  final FestivalQuizService? festivalService;
   final Duration watchInterval;
 
   const QuizPage({
     super.key,
     required this.controller,
     this.searchService,
+    this.festivalService,
     this.watchInterval = const Duration(milliseconds: 900),
   });
 
@@ -37,8 +40,15 @@ class QuizPage extends StatefulWidget {
 
 class _QuizPageState extends State<QuizPage> {
   late final TikuSearchService _service = widget.searchService ?? TikuSearchService();
+  late final FestivalQuizService _festivalService = widget.festivalService ?? FestivalQuizService();
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+
+  QuizBank _bank = QuizBank.keju;
+  int _bankLoadToken = 0;
+  bool _bankLoading = false;
+  String? _bankError;
+  QuizBankSummary? _bankSummary;
 
   String _category = '';
   int _searchSeq = 0;
@@ -54,18 +64,66 @@ class _QuizPageState extends State<QuizPage> {
   bool _pickingWindow = false;
   String? _autoCandidate;
   String? _autoSignature;
-  QuizSearchOutcome? _autoOutcome;
+  QuizHit? _autoHit;
+  String? _autoIconAsset;
+  String? _autoMatchNote;
   String? _autoNotice;
   String _autoStatus = '';
 
   @override
   void dispose() {
     _watchToken++;
+    _bankLoadToken++;
     _searchSeq++;
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
     _searchFocus.dispose();
     super.dispose();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 题库切换                                                          */
+  /* ---------------------------------------------------------------- */
+
+  void _selectBank(QuizBank next) {
+    if (_bank == next) return;
+    _watchToken++;
+    setState(() {
+      _bank = next;
+      _watching = false;
+      _pickingWindow = false;
+      _resetAuto();
+      _bankSummary = null;
+      _bankError = null;
+      _bankLoading = false;
+    });
+    if (!next.supportsSearch) {
+      unawaited(_ensureBankLoaded(next));
+    }
+  }
+
+  Future<void> _ensureBankLoaded(QuizBank bank) async {
+    if (bank == QuizBank.keju) return;
+    final token = ++_bankLoadToken;
+    if (_bank != bank) return;
+    setState(() {
+      _bankLoading = true;
+      _bankError = null;
+    });
+    try {
+      final summary = await _festivalService.loadBank(bank);
+      if (!mounted || token != _bankLoadToken || _bank != bank) return;
+      setState(() {
+        _bankLoading = false;
+        _bankSummary = summary;
+      });
+    } catch (_) {
+      if (!mounted || token != _bankLoadToken || _bank != bank) return;
+      setState(() {
+        _bankLoading = false;
+        _bankError = '本地题库载入失败，请重新打开应用后再试。';
+      });
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -133,7 +191,9 @@ class _QuizPageState extends State<QuizPage> {
   void _resetAuto() {
     _autoCandidate = null;
     _autoSignature = null;
-    _autoOutcome = null;
+    _autoHit = null;
+    _autoIconAsset = null;
+    _autoMatchNote = null;
     _autoNotice = null;
     _autoStatus = '';
   }
@@ -157,6 +217,9 @@ class _QuizPageState extends State<QuizPage> {
 
   Future<void> _startWatching(DesktopWindow window) async {
     final token = ++_watchToken;
+    if (!_bank.supportsSearch && _bankSummary == null && !_bankLoading) {
+      unawaited(_ensureBankLoaded(_bank));
+    }
     setState(() {
       _target = window;
       _watching = true;
@@ -171,21 +234,37 @@ class _QuizPageState extends State<QuizPage> {
     }
   }
 
+  void _applyCaptureFailure() {
+    setState(() {
+      _autoSignature = null;
+      _autoHit = null;
+      _autoIconAsset = null;
+      _autoMatchNote = null;
+      _autoStatus = '截屏识别失败';
+      _autoNotice = defaultTargetPlatform == TargetPlatform.windows
+          ? '无法读取所选窗口画面，请确认窗口没有被最小化或移出屏幕。'
+          : '无法读取所选窗口画面，请确认已允许「屏幕录制」权限，且窗口没有被最小化。';
+    });
+  }
+
   Future<void> _watchOnce(int token, DesktopWindow window) async {
+    if (_bank.supportsSearch) {
+      await _watchKejuOnce(token, window);
+    } else {
+      await _watchFestivalOnce(token, window);
+    }
+  }
+
+  Future<void> _watchKejuOnce(int token, DesktopWindow window) async {
     final snapshot = await WindowOcr.captureAndRecognize(window.id);
     if (!mounted || token != _watchToken || !_watching) return;
     if (snapshot == null) {
-      setState(() {
-        _autoStatus = '截屏识别失败';
-        _autoNotice = defaultTargetPlatform == TargetPlatform.windows
-            ? '无法读取所选窗口画面，请确认窗口没有被最小化或移出屏幕。'
-            : '无法读取所选窗口画面，请确认已允许「屏幕录制」权限，且窗口没有被最小化。';
-      });
+      _applyCaptureFailure();
       return;
     }
     final candidates = extractQuestionCandidates(snapshot);
     if (candidates.isEmpty) {
-      if (_autoOutcome == null) {
+      if (_autoHit == null) {
         setState(() {
           _autoStatus = '等待识别到题目…';
           _autoNotice = null;
@@ -219,17 +298,80 @@ class _QuizPageState extends State<QuizPage> {
     setState(() {
       _autoCandidate = matchedCandidate;
       if (resolved != null && resolved.hits.isNotEmpty) {
-        _autoOutcome = resolved;
+        _autoHit = resolved.top;
+        _autoIconAsset = null;
+        _autoMatchNote = null;
         _autoStatus = '已找到匹配答案';
         _autoNotice = null;
       } else if (resolved?.error != null) {
-        _autoOutcome = null;
+        _autoHit = null;
+        _autoIconAsset = null;
+        _autoMatchNote = null;
         _autoStatus = '搜索失败';
         _autoNotice = resolved!.error;
       } else {
-        _autoOutcome = null;
+        _autoHit = null;
+        _autoIconAsset = null;
+        _autoMatchNote = null;
         _autoStatus = '题库中未找到匹配题目';
         _autoNotice = '可尝试手动输入关键词查询。';
+      }
+    });
+  }
+
+  Future<void> _watchFestivalOnce(int token, DesktopWindow window) async {
+    final bank = _bank;
+    final capture = bank == QuizBank.teacher
+        ? await WindowOcr.captureWindow(window.id, needImage: true)
+        : await WindowOcr.captureWindow(window.id);
+    if (!mounted || token != _watchToken || !_watching) return;
+    if (capture == null) {
+      _applyCaptureFailure();
+      return;
+    }
+    final snapshot = capture.snapshot;
+    final signature = festivalSignature(snapshot);
+    if (signature.isEmpty) {
+      if (_autoHit == null) {
+        setState(() {
+          _autoCandidate = null;
+          _autoStatus = '等待识别到题目…';
+          _autoNotice = null;
+        });
+      }
+      return;
+    }
+    final preview = festivalPreviewText(snapshot);
+    final signatureKey = '${bank.name}|$signature';
+    final changed = signatureKey != _autoSignature;
+    // 教师节「看图说话」的选项名称可能连续两题相同，只有图标不同，因此每帧都重新匹配。
+    final alwaysResolve = bank == QuizBank.teacher;
+    if (!alwaysResolve && !changed) return;
+    _autoSignature = signatureKey;
+    if (changed) {
+      setState(() {
+        _autoCandidate = preview;
+        _autoStatus = '已识别题目，正在匹配答案…';
+        _autoNotice = null;
+      });
+    }
+
+    final result = await _festivalService.resolve(bank, snapshot, image: capture.image);
+    if (!mounted || token != _watchToken || !_watching) return;
+    setState(() {
+      _autoCandidate = result.recognized ?? preview ?? _autoCandidate;
+      if (result.hasAnswer) {
+        _autoHit = result.hit;
+        _autoIconAsset = result.iconAsset;
+        _autoMatchNote = result.matchNote;
+        _autoStatus = '已找到匹配答案';
+        _autoNotice = null;
+      } else {
+        _autoHit = null;
+        _autoIconAsset = null;
+        _autoMatchNote = null;
+        _autoStatus = '题库中未找到匹配题目';
+        _autoNotice = result.notice;
       }
     });
   }
@@ -252,10 +394,16 @@ class _QuizPageState extends State<QuizPage> {
                 children: [
                   _buildBreadcrumb(),
                   _buildTitleRow(),
+                  _buildBankSelector(),
+                  const SizedBox(height: 16),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _buildSearchColumn()),
+                      Expanded(
+                        child: _bank.supportsSearch
+                            ? _buildSearchColumn()
+                            : _buildFestivalPanel(),
+                      ),
                       const SizedBox(width: 18),
                       SizedBox(width: 384, child: _buildAutoCard()),
                     ],
@@ -315,7 +463,7 @@ class _QuizPageState extends State<QuizPage> {
           const SizedBox(width: 6),
           const Icon(Icons.chevron_right_rounded, size: 14, color: T.muted2),
           const SizedBox(width: 4),
-          Text('科举会试答题器', style: T.sans(size: 12.5, weight: FontWeight.w500, color: T.ink3)),
+          Text('梦幻答题器', style: T.sans(size: 12.5, weight: FontWeight.w500, color: T.ink3)),
         ],
       ),
     );
@@ -336,7 +484,7 @@ class _QuizPageState extends State<QuizPage> {
                   child: Eyebrow('TOOL 02 · QUIZ'),
                 ),
                 Text(
-                  '科举会试答题器',
+                  '梦幻答题器',
                   style: T.sans(
                     size: 28,
                     weight: FontWeight.w700,
@@ -349,7 +497,7 @@ class _QuizPageState extends State<QuizPage> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 600),
                   child: Text(
-                    '输入题目关键词模糊查答案，也可选择答题窗口自动截屏搜索；题库来自梦幻西游官方题库。',
+                    '支持科举会试、教师节、元宵节官方题库；科举会试可手动搜索，教师节与元宵节仅支持窗口检测自动答题。',
                     style: T.sans(size: 13, color: T.muted, height: 1.6),
                   ),
                 ),
@@ -379,6 +527,167 @@ class _QuizPageState extends State<QuizPage> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBankSelector() {
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: T.lineStrong),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < QuizBank.values.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: _BankTab(
+                bank: QuizBank.values[i],
+                selected: _bank == QuizBank.values[i],
+                onTap: () => _selectBank(QuizBank.values[i]),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFestivalPanel() {
+    final isTeacher = _bank == QuizBank.teacher;
+    final summary = _bankSummary;
+    final supported = WindowOcr.supported;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 392),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: T.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: T.line),
+        boxShadow: const [
+          BoxShadow(color: Color(0x4D1B1C19), blurRadius: 44, offset: Offset(0, 20), spreadRadius: -32),
+          ...T.shadowSm,
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconBadge(
+                icon: isTeacher ? Icons.celebration_outlined : Icons.lightbulb_outline_rounded,
+                tone: Tone.accent,
+                size: 38,
+                iconSize: 19,
+                radius: 11,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isTeacher ? '教师节题库' : '元宵节题库',
+                      style: T.sans(size: 16, weight: FontWeight.w700, color: T.ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isTeacher ? '官方「看图说话」与「谁是学霸」题库' : '官方「元宵灯谜」题库',
+                      style: T.sans(size: 11.5, color: T.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const ChipTag('仅自动答题', accent: true),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            isTeacher
+                ? '教师节答题包含「看图说话」与「谁是学霸」两种题型：看图说话会识别题目上的技能图标并在四个选项中匹配正确技能；谁是学霸会直接判断题目表述的正确与错误。'
+                : '元宵节答题为灯谜题型：自动识别窗口中的灯谜题目，在内置官方灯谜题库中匹配并显示答案。',
+            style: T.sans(size: 12.5, color: T.ink3, height: 1.6),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (_bankLoading)
+                Text('正在载入本地题库…', style: T.sans(size: 12, color: T.muted))
+              else if (_bankError != null)
+                Text(_bankError!, style: T.sans(size: 12, weight: FontWeight.w600, color: T.amber))
+              else if (isTeacher && summary != null) ...[
+                ChipTag('看图说话 ${summary.skillCount} 个技能图标'),
+                ChipTag('谁是学霸 ${summary.questionCount} 道题'),
+              ] else if (!isTeacher && summary != null)
+                ChipTag('元宵灯谜 ${summary.questionCount} 道题'),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: T.surfaceSoft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: T.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.auto_awesome_rounded, size: 14, color: T.accentDeep),
+                    const SizedBox(width: 6),
+                    Text('如何自动答题', style: T.sans(size: 12.5, weight: FontWeight.w700, color: T.ink2)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _StepLine(
+                  '1',
+                  isTeacher
+                      ? '打开游戏并进入教师节「知识老人」答题界面（看图说话或谁是学霸均可）。'
+                      : '打开游戏并进入元宵节「灯谜老人」答题界面。',
+                ),
+                const SizedBox(height: 8),
+                const _StepLine('2', '在右侧点击「选择答题窗口」，选中游戏窗口后点击「开始监视」。'),
+                const SizedBox(height: 8),
+                const _StepLine('3', '题目出现后会自动识别并展示答案；仅展示答案，不会自动点击或操作游戏。'),
+              ],
+            ),
+          ),
+          if (!supported) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: T.amberSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0x3397631A)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(Icons.desktop_windows_outlined, size: 15, color: T.amber),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '该题库不支持关键词搜索，且自动截屏识别仅支持 macOS 与 Windows 桌面版。',
+                      style: T.sans(size: 12, color: T.ink3, height: 1.55),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -552,6 +861,19 @@ class _QuizPageState extends State<QuizPage> {
   Widget _buildAutoCard() {
     final supported = WindowOcr.supported;
     final target = _target;
+    final isKeju = _bank.supportsSearch;
+    final isTeacher = _bank == QuizBank.teacher;
+    final title = isKeju ? '自动搜索' : '自动答题';
+    final subtitle = isKeju
+        ? '选择答题窗口，截屏识别题目'
+        : isTeacher
+            ? '截屏识别看图说话 / 谁是学霸'
+            : '截屏识别元宵灯谜题目';
+    final description = isKeju
+        ? '选择需要答题的窗口，答题时会自动截屏并搜索题目和答案。'
+        : isTeacher
+            ? '选择游戏窗口后，答题时会自动截屏识别题目；「看图说话」通过图标匹配给出技能名称，「谁是学霸」直接给出正确或错误。'
+            : '选择游戏窗口后，答题时会自动截屏识别灯谜并在官方题库中匹配答案。';
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -580,9 +902,9 @@ class _QuizPageState extends State<QuizPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('自动搜索', style: T.sans(size: 15, weight: FontWeight.w700)),
+                    Text(title, style: T.sans(size: 15, weight: FontWeight.w700)),
                     const SizedBox(height: 2),
-                    Text('选择答题窗口，截屏识别题目', style: T.sans(size: 11.5, color: T.muted)),
+                    Text(subtitle, style: T.sans(size: 11.5, color: T.muted)),
                   ],
                 ),
               ),
@@ -591,12 +913,12 @@ class _QuizPageState extends State<QuizPage> {
           ),
           const SizedBox(height: 12),
           Text(
-            '选择需要答题的窗口，答题时会自动截屏并搜索题目和答案。',
+            description,
             style: T.sans(size: 12.5, color: T.ink3, height: 1.6),
           ),
           const SizedBox(height: 12),
           if (!supported)
-            const _UnsupportedAutoPanel()
+            _UnsupportedAutoPanel(canSearch: isKeju)
           else if (_watching && target != null) ...[
             _TargetSummary(window: target, onChange: _openPicker),
             const SizedBox(height: 12),
@@ -604,15 +926,17 @@ class _QuizPageState extends State<QuizPage> {
           ] else
             _TargetSetup(window: target, onPick: _openPicker, onStart: _startWatching),
           const SizedBox(height: 14),
-          const _UsageNote(),
+          _UsageNote(
+            autoOnly: !isKeju,
+            teacher: isTeacher,
+          ),
         ],
       ),
     );
   }
 
   List<Widget> _buildAutoLive() {
-    final outcome = _autoOutcome;
-    final topHit = outcome?.top;
+    final topHit = _autoHit;
     return [
       Container(
         width: double.infinity,
@@ -665,7 +989,7 @@ class _QuizPageState extends State<QuizPage> {
       ),
       const SizedBox(height: 12),
       if (topHit != null)
-        _AutoAnswerCard(hit: topHit)
+        _AutoAnswerCard(hit: topHit, iconAsset: _autoIconAsset, matchNote: _autoMatchNote)
       else
         Container(
           padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
@@ -703,6 +1027,64 @@ class _QuizPageState extends State<QuizPage> {
 /* ------------------------------------------------------------------ */
 /* 子组件                                                              */
 /* ------------------------------------------------------------------ */
+
+class _BankTab extends StatelessWidget {
+  final QuizBank bank;
+  final bool selected;
+  final VoidCallback onTap;
+  const _BankTab({required this.bank, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (bank) {
+      QuizBank.keju => Icons.quiz_outlined,
+      QuizBank.teacher => Icons.celebration_outlined,
+      QuizBank.yuanxiao => Icons.lightbulb_outline_rounded,
+    };
+    return HoverBuilder(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? T.ink : (hovered ? const Color(0x0F1B1C19) : Colors.transparent),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 16, color: selected ? T.bone : T.ink3),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    bank.label,
+                    style: T.sans(
+                      size: 13,
+                      weight: FontWeight.w700,
+                      color: selected ? T.bone : T.ink2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    bank.selectorHint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.sans(
+                      size: 10.5,
+                      color: selected ? T.bone.withValues(alpha: 0.72) : T.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _CategoryChip extends StatelessWidget {
   final String label;
@@ -1041,7 +1423,8 @@ class _OptionTile extends StatelessWidget {
 }
 
 class _UnsupportedAutoPanel extends StatelessWidget {
-  const _UnsupportedAutoPanel();
+  final bool canSearch;
+  const _UnsupportedAutoPanel({this.canSearch = true});
 
   @override
   Widget build(BuildContext context) {
@@ -1062,7 +1445,9 @@ class _UnsupportedAutoPanel extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '自动截屏识别仅支持 macOS 与 Windows 桌面版。当前环境可以使用左侧的手动查询与模糊匹配。',
+              canSearch
+                  ? '自动截屏识别仅支持 macOS 与 Windows 桌面版。当前环境可以使用左侧的手动查询与模糊匹配。'
+                  : '自动截屏识别仅支持 macOS 与 Windows 桌面版，当前环境无法使用该题库的自动答题。',
               style: T.sans(size: 12, color: T.ink3, height: 1.55),
             ),
           ),
@@ -1255,11 +1640,19 @@ String _windowMeta(DesktopWindow window) =>
 
 class _AutoAnswerCard extends StatelessWidget {
   final QuizHit hit;
-  const _AutoAnswerCard({required this.hit});
+  final String? iconAsset;
+  final String? matchNote;
+  const _AutoAnswerCard({required this.hit, this.iconAsset, this.matchNote});
 
   @override
   Widget build(BuildContext context) {
     final q = hit.question;
+    final rawAnswer = q.correctAnswer;
+    final displayAnswer = rawAnswer == '√'
+        ? '√ 正确'
+        : rawAnswer == '×'
+            ? '× 错误'
+            : rawAnswer;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
       decoration: BoxDecoration(
@@ -1280,15 +1673,42 @@ class _AutoAnswerCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            q.correctAnswer,
-            style: T.sans(
-              size: 24,
-              weight: FontWeight.w700,
-              color: T.accentDeep,
-              height: 1.25,
-              letterSpacing: -0.3,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (iconAsset != null) ...[
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0x33E24B2A)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset(
+                    iconAsset!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => const ColoredBox(
+                      color: T.surface,
+                      child: Icon(Icons.image_not_supported_outlined, size: 18, color: T.muted),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  displayAnswer,
+                  style: T.sans(
+                    size: 24,
+                    weight: FontWeight.w700,
+                    color: T.accentDeep,
+                    height: 1.25,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
@@ -1306,7 +1726,7 @@ class _AutoAnswerCard extends StatelessWidget {
               ],
               Expanded(
                 child: Text(
-                  hit.direct ? '题干与题库原文一致' : '按相似度匹配',
+                  matchNote ?? (hit.direct ? '题干与题库原文一致' : '按相似度匹配'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: T.sans(size: 11, color: T.muted),
@@ -1321,11 +1741,44 @@ class _AutoAnswerCard extends StatelessWidget {
   }
 }
 
-class _UsageNote extends StatelessWidget {
-  const _UsageNote();
+class _StepLine extends StatelessWidget {
+  final String index;
+  final String text;
+  const _StepLine(this.index, this.text);
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 18,
+          height: 18,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(color: T.surfaceSink, shape: BoxShape.circle),
+          child: Text(index, style: T.mono(size: 10, weight: FontWeight.w700, color: T.ink3)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: T.sans(size: 12, color: T.ink3, height: 1.5)),
+        ),
+      ],
+    );
+  }
+}
+
+class _UsageNote extends StatelessWidget {
+  final bool autoOnly;
+  final bool teacher;
+  const _UsageNote({this.autoOnly = false, this.teacher = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final first = autoOnly
+        ? (teacher
+            ? '支持教师节「看图说话」与「谁是学霸」，识别后自动展示答案。'
+            : '支持元宵节灯谜，识别后自动展示答案。')
+        : '选择需要答题的窗口，答题时会自动截屏并搜索题目和答案。';
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
       decoration: BoxDecoration(color: T.surfaceSink, borderRadius: BorderRadius.circular(12)),
@@ -1340,7 +1793,7 @@ class _UsageNote extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const _NoteLine('1', '选择需要答题的窗口，答题时会自动截屏并搜索题目和答案。'),
+          _NoteLine('1', first),
           const SizedBox(height: 4),
           const _NoteLine('2', '注意：若答题窗口位置偏移，请调整游戏分辨率使其恢复默认位置。', highlight: true),
           const SizedBox(height: 4),

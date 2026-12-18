@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mhxy_helper/core/festival_quiz.dart';
+import 'package:mhxy_helper/core/quiz_ocr.dart';
 import 'package:mhxy_helper/core/storage.dart';
 import 'package:mhxy_helper/core/tiku_search.dart';
 import 'package:mhxy_helper/core/window_ocr.dart';
+import 'package:mhxy_helper/models/quiz.dart';
 import 'package:mhxy_helper/models/state.dart';
 import 'package:mhxy_helper/pages/home_page.dart';
 import 'package:mhxy_helper/pages/quiz_page.dart';
@@ -21,6 +24,38 @@ class _MemStorage extends ScriptStorage {
 
   @override
   void write(String key, String value) => _memory[key] = value;
+}
+
+
+class _SyncAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) => rootBundle.load(key);
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    final data = await load(key);
+    return utf8.decode(Uint8List.sublistView(data));
+  }
+}
+
+class _StaticFestivalService extends FestivalQuizService {
+  _StaticFestivalService(this.result);
+  final AutoAnswerResult result;
+  int resolveCalls = 0;
+
+  @override
+  Future<QuizBankSummary> loadBank(QuizBank bank) async =>
+      const QuizBankSummary(questionCount: 574, skillCount: 320);
+
+  @override
+  Future<AutoAnswerResult> resolve(
+    QuizBank bank,
+    OcrSnapshot snapshot, {
+    CapturedImage? image,
+  }) async {
+    resolveCalls++;
+    return result;
+  }
 }
 
 const Map<String, Object> _questionJson = {
@@ -42,6 +77,7 @@ void _useDesktopViewport(WidgetTester tester) {
 Widget _harness(
   AppController ctrl, {
   TikuSearchService? service,
+  FestivalQuizService? festivalService,
   Duration interval = const Duration(milliseconds: 900),
 }) {
   return ControllerScope(
@@ -53,7 +89,7 @@ Widget _harness(
         body: SizedBox(
           width: 1280,
           height: 800,
-          child: QuizPage(controller: ctrl, searchService: service, watchInterval: interval),
+          child: QuizPage(controller: ctrl, searchService: service, festivalService: festivalService, watchInterval: interval),
         ),
       ),
     ),
@@ -71,10 +107,30 @@ Future<void> _pumpUntil(
   }
 }
 
+Future<void> _pumpUntilReal(
+  WidgetTester tester,
+  bool Function() condition, {
+  int maxSteps = 80,
+}) async {
+  for (var i = 0; i < maxSteps && !condition(); i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+}
+
 Future<void> _teardown(WidgetTester tester, AppController ctrl) async {
   await tester.pumpWidget(const SizedBox());
   ctrl.dispose();
   await tester.pump(const Duration(milliseconds: 300));
+}
+
+
+Future<void> _pickWindowAndStart(WidgetTester tester) async {
+  await tester.tap(find.text('选择答题窗口'));
+  await _pumpUntil(tester, () => find.text('屏幕上的窗口').evaluate().isNotEmpty);
+  await tester.tap(find.text('梦幻西游 ONLINE'));
+  await tester.pump();
+  await tester.tap(find.text('开始监视'));
 }
 
 void main() {
@@ -257,11 +313,11 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('科举会试答题器'), findsOneWidget);
+    expect(find.text('梦幻答题器'), findsOneWidget);
     expect(find.text('剪贴板历史'), findsOneWidget);
     expect(find.text('文本片段'), findsNothing);
 
-    await tester.tap(find.text('科举会试答题器'));
+    await tester.tap(find.text('梦幻答题器'));
     await tester.pump();
     expect(ctrl.view, isA<QuizView>());
     await tester.pump();
@@ -553,5 +609,270 @@ void main() {
       await _teardown(tester, ctrl);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+  testWidgets('bank selector switches between keju and festival banks and hides search for festivals', (tester) async {
+    _useDesktopViewport(tester);
+    final ctrl = AppController(storage: _MemStorage());
+    await tester.pumpWidget(_harness(
+      ctrl,
+      service: TikuSearchService(fetcher: (_) async => _jsonp(const [])),
+      festivalService: FestivalQuizService(bundle: _SyncAssetBundle()),
+    ));
+    await tester.pump();
+
+    expect(find.text('科举会试'), findsOneWidget);
+    expect(find.text('教师节'), findsOneWidget);
+    expect(find.text('元宵节'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('查询结果'), findsOneWidget);
+
+    await tester.tap(find.text('教师节'));
+    await tester.pump();
+    expect(find.text('教师节题库'), findsOneWidget);
+    expect(find.text('仅自动答题'), findsOneWidget);
+    expect(find.text('自动答题'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('查询结果'), findsNothing);
+    expect(find.text('搜索'), findsNothing);
+    await _pumpUntilReal(tester, () => find.text('看图说话 320 个技能图标').evaluate().isNotEmpty);
+    expect(find.text('看图说话 320 个技能图标'), findsOneWidget);
+    expect(find.text('谁是学霸 574 道题'), findsOneWidget);
+
+    await tester.tap(find.text('元宵节'));
+    await tester.pump();
+    expect(find.text('元宵节题库'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('查询结果'), findsNothing);
+    await _pumpUntilReal(tester, () => find.text('元宵灯谜 383 道题').evaluate().isNotEmpty);
+    expect(find.text('元宵灯谜 383 道题'), findsOneWidget);
+
+    await tester.tap(find.text('科举会试'));
+    await tester.pump();
+    expect(find.text('查询结果'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('自动搜索'), findsOneWidget);
+
+    await _teardown(tester, ctrl);
+  });
+
+  testWidgets(
+    'macOS yuanxiao bank OCRs the chosen window and shows the local official answer',
+    (tester) async {
+      _useDesktopViewport(tester);
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'requestAccess':
+            return true;
+          case 'listWindows':
+            return [
+              {'id': 42, 'title': '梦幻西游 ONLINE', 'owner': '梦幻西游', 'width': 1280, 'height': 720},
+            ];
+          case 'ocrWindow':
+            return {
+              'width': 1280,
+              'height': 720,
+              'lines': [
+                {'text': '元宵灯谜', 'x': 0.1, 'y': 0.05, 'w': 0.1, 'h': 0.03},
+                {'text': '连答模式', 'x': 0.1, 'y': 0.09, 'w': 0.1, 'h': 0.03},
+                {'text': '灯谜：陶渊明号', 'x': 0.1, 'y': 0.2, 'w': 0.8, 'h': 0.05},
+              ],
+            };
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: TikuSearchService(fetcher: (_) async => _jsonp(const [])),
+        festivalService: FestivalQuizService(bundle: _SyncAssetBundle()),
+        interval: const Duration(milliseconds: 50),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('元宵节'));
+      await tester.pump();
+      await _pickWindowAndStart(tester);
+      await _pumpUntilReal(tester, () => find.text('五柳先生').evaluate().isNotEmpty);
+
+      expect(find.text('监视中'), findsOneWidget);
+      expect(find.text('正确答案'), findsOneWidget);
+      expect(find.text('五柳先生'), findsOneWidget);
+      expect(find.text('元宵灯谜'), findsOneWidget);
+      expect(find.text('识别到：陶渊明号'), findsOneWidget);
+      final ocrCalls = calls.where((c) => c.method == 'ocrWindow').toList();
+      expect(ocrCalls, isNotEmpty);
+      final args = Map<Object?, Object?>.from(ocrCalls.first.arguments as Map);
+      expect(args['windowId'], 42);
+      expect(args.containsKey('needImage'), isFalse);
+
+      await tester.tap(find.text('停止监视'));
+      await tester.pump();
+      expect(find.text('未启动'), findsOneWidget);
+
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'macOS teacher bank answers xueba statements with true or false locally',
+    (tester) async {
+      _useDesktopViewport(tester);
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'requestAccess':
+            return true;
+          case 'listWindows':
+            return [
+              {'id': 42, 'title': '梦幻西游 ONLINE', 'owner': '梦幻西游', 'width': 1280, 'height': 720},
+            ];
+          case 'ocrWindow':
+            return {
+              'width': 1280,
+              'height': 720,
+              'lines': [
+                {'text': '谁是学霸', 'x': 0.1, 'y': 0.05, 'w': 0.1, 'h': 0.03},
+                {'text': '连答模式', 'x': 0.1, 'y': 0.09, 'w': 0.1, 'h': 0.03},
+                {'text': '成语昙花一现原本出自佛经？', 'x': 0.1, 'y': 0.2, 'w': 0.8, 'h': 0.05},
+              ],
+            };
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: TikuSearchService(fetcher: (_) async => _jsonp(const [])),
+        festivalService: FestivalQuizService(bundle: _SyncAssetBundle()),
+        interval: const Duration(milliseconds: 50),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('教师节'));
+      await tester.pump();
+      await _pickWindowAndStart(tester);
+      await _pumpUntilReal(tester, () => find.text('√ 正确').evaluate().isNotEmpty);
+
+      expect(find.text('正确答案'), findsOneWidget);
+      expect(find.text('√ 正确'), findsOneWidget);
+      expect(find.text('谁是学霸'), findsOneWidget);
+      expect(find.text('成语昙花一现原本出自佛经?'), findsWidgets);
+      final ocrCalls = calls.where((c) => c.method == 'ocrWindow').toList();
+      expect(ocrCalls, isNotEmpty);
+      final args = Map<Object?, Object?>.from(ocrCalls.first.arguments as Map);
+      expect(args['windowId'], 42);
+      expect(args['needImage'], isTrue);
+
+      await tester.tap(find.text('停止监视'));
+      await tester.pump();
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'macOS teacher bank requests the screenshot image and renders the matched icon answer',
+    (tester) async {
+      _useDesktopViewport(tester);
+      final festival = _StaticFestivalService(
+        AutoAnswerResult(
+          hit: const QuizHit(
+            question: QuizQuestion(
+              question: '看图说话 · 选项：龙吟 / 活血 / 巨岩破 / 莲步轻舞',
+              answers: ['巨岩破'],
+              category: '普陀山',
+            ),
+            score: 0.92,
+            direct: true,
+          ),
+          iconAsset: 'assets/quiz/teacher/204.png',
+          matchNote: '图标识别匹配 92%',
+          recognized: '龙吟 / 活血 / 巨岩破 / 莲步轻舞',
+        ),
+      );
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'requestAccess':
+            return true;
+          case 'listWindows':
+            return [
+              {'id': 42, 'title': '梦幻西游 ONLINE', 'owner': '梦幻西游', 'width': 320, 'height': 200},
+            ];
+          case 'ocrWindow':
+            return {
+              'width': 320,
+              'height': 200,
+              'lines': [
+                {'text': '连答模式', 'x': 0.05, 'y': 0.02, 'w': 0.12, 'h': 0.05},
+                {
+                  'text': '请指出下图中所对应的技能或法术名称:',
+                  'x': 190 / 320,
+                  'y': 80 / 200,
+                  'w': 120 / 320,
+                  'h': 14 / 200,
+                },
+                {'text': '龙吟', 'x': 0.48, 'y': 0.68, 'w': 0.12, 'h': 0.06},
+                {'text': '活血', 'x': 0.65, 'y': 0.68, 'w': 0.12, 'h': 0.06},
+                {'text': '巨岩破', 'x': 0.48, 'y': 0.82, 'w': 0.12, 'h': 0.06},
+                {'text': '莲步轻舞', 'x': 0.65, 'y': 0.82, 'w': 0.12, 'h': 0.06},
+              ],
+              'image': {'width': 2, 'height': 2, 'rgba': Uint8List(16)},
+            };
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: TikuSearchService(fetcher: (_) async => _jsonp(const [])),
+        festivalService: festival,
+        interval: const Duration(milliseconds: 50),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('教师节'));
+      await tester.pump();
+      await _pickWindowAndStart(tester);
+      await _pumpUntil(tester, () => find.text('巨岩破').evaluate().isNotEmpty);
+
+      expect(festival.resolveCalls, greaterThan(0));
+      expect(find.text('监视中'), findsOneWidget);
+      expect(find.text('正确答案'), findsOneWidget);
+      expect(find.text('巨岩破'), findsOneWidget);
+      expect(find.text('普陀山'), findsOneWidget);
+      expect(find.textContaining('图标识别匹配 92%'), findsOneWidget);
+      expect(find.textContaining('识别到：龙吟 / 活血 / 巨岩破 / 莲步轻舞'), findsOneWidget);
+      final ocrCalls = calls.where((c) => c.method == 'ocrWindow').toList();
+      expect(ocrCalls, isNotEmpty);
+      final args = Map<Object?, Object?>.from(ocrCalls.first.arguments as Map);
+      expect(args['windowId'], 42);
+      expect(args['needImage'], isTrue);
+
+      await tester.tap(find.text('停止监视'));
+      await tester.pump();
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 }

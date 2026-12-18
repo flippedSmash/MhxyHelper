@@ -93,9 +93,17 @@ class WindowOcr {
 
   /// 截取指定窗口并做 OCR，返回识别到的文字行；失败（无权限、窗口不存在等）返回 null。
   static Future<OcrSnapshot?> captureAndRecognize(int windowId) async {
+    final capture = await captureWindow(windowId);
+    return capture?.snapshot;
+  }
+
+  /// 截取指定窗口并做 OCR；[needImage] 为 true 时同时返回降采样 RGBA 截图，用于图标匹配。
+  static Future<WindowCapture?> captureWindow(int windowId, {bool needImage = false}) async {
     if (!supported) return null;
     try {
-      final raw = await _channel.invokeMethod<Object?>('ocrWindow', {'windowId': windowId});
+      final args = <String, Object?>{'windowId': windowId};
+      if (needImage) args['needImage'] = true;
+      final raw = await _channel.invokeMethod<Object?>('ocrWindow', args);
       if (raw is! Map) return null;
       final map = Map<Object?, Object?>.from(raw);
       final lines = <OcrLine>[];
@@ -115,15 +123,40 @@ class WindowOcr {
           ));
         }
       }
-      return OcrSnapshot(
+      final snapshot = OcrSnapshot(
         width: (map['width'] as num?)?.toInt() ?? 0,
         height: (map['height'] as num?)?.toInt() ?? 0,
         lines: lines,
       );
+      return WindowCapture(snapshot: snapshot, image: _parseImage(map['image']));
     } on MissingPluginException {
       return null;
     } on PlatformException {
       return null;
     }
   }
+
+  static CapturedImage? _parseImage(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<Object?, Object?>.from(raw);
+    final width = (map['width'] as num?)?.toInt() ?? 0;
+    final height = (map['height'] as num?)?.toInt() ?? 0;
+    if (width <= 0 || height <= 0) return null;
+    final rawBytes = map['rgba'];
+    Uint8List? bytes;
+    if (rawBytes is Uint8List) {
+      bytes = rawBytes;
+    } else if (rawBytes is List) {
+      bytes = Uint8List.fromList([for (final b in rawBytes) (b as num).toInt() & 0xFF]);
+    }
+    if (bytes == null || bytes.length < width * height * 4) return null;
+    return CapturedImage(width: width, height: height, rgba: bytes);
+  }
+}
+
+class WindowCapture {
+  final OcrSnapshot snapshot;
+  final CapturedImage? image;
+
+  const WindowCapture({required this.snapshot, this.image});
 }
