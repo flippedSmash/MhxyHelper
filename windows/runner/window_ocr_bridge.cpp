@@ -7,6 +7,7 @@
 #endif
 
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Globalization.h>
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Media.Ocr.h>
@@ -212,7 +213,7 @@ winrt::Windows::Media::Ocr::OcrEngine CreateOcrEngine() {
   const wchar_t* preferred_tags[] = {L"zh-Hans-CN", L"zh-CN", L"zh-Hans"};
   for (const wchar_t* tag : preferred_tags) {
     try {
-      Language language(winrt::hstring(tag));
+      Language language{winrt::hstring{tag}};
       if (OcrEngine::IsLanguageSupported(language)) {
         auto engine = OcrEngine::TryCreateFromLanguage(language);
         if (engine) return engine;
