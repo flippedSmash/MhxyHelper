@@ -1,0 +1,20 @@
+name: mhxy_helper
+description: "MhxyHelper 桌面工具集原型：鼠标键盘录制与脚本回放"
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.10.8
+
+dependencies:
+  flutter:
+    sdk: flutter
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

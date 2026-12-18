@@ -1,0 +1,522 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mhxy_helper/core/storage.dart';
+import 'package:mhxy_helper/core/tiku_search.dart';
+import 'package:mhxy_helper/core/window_ocr.dart';
+import 'package:mhxy_helper/models/state.dart';
+import 'package:mhxy_helper/pages/home_page.dart';
+import 'package:mhxy_helper/pages/quiz_page.dart';
+import 'package:mhxy_helper/state/app_controller.dart';
+import 'package:mhxy_helper/theme/tokens.dart';
+import 'package:mhxy_helper/widgets/controller_scope.dart';
+
+class _MemStorage extends ScriptStorage {
+  final Map<String, String> _memory = {};
+
+  @override
+  String? read(String key) => _memory[key];
+
+  @override
+  void write(String key, String value) => _memory[key] = value;
+}
+
+const Map<String, Object> _questionJson = {
+  'category': '古代常识',
+  'question': '被称为“七绝圣手”的唐代诗人是',
+  'answers': ['王昌龄', '苏轼', '杜甫', '王维'],
+};
+
+String _jsonp(List<Map<String, Object>> items) =>
+    'show(${jsonEncode({'data': items, 'result': 'ok'})});';
+
+void _useDesktopViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1280, 800);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Widget _harness(
+  AppController ctrl, {
+  TikuSearchService? service,
+  Duration interval = const Duration(milliseconds: 900),
+}) {
+  return ControllerScope(
+    controller: ctrl,
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: SizedBox(
+          width: 1280,
+          height: 800,
+          child: QuizPage(controller: ctrl, searchService: service, watchInterval: interval),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  int maxSteps = 30,
+  Duration step = const Duration(milliseconds: 20),
+}) async {
+  for (var i = 0; i < maxSteps && !condition(); i++) {
+    await tester.pump(step);
+  }
+}
+
+Future<void> _teardown(WidgetTester tester, AppController ctrl) async {
+  await tester.pumpWidget(const SizedBox());
+  ctrl.dispose();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+void main() {
+  testWidgets('manual search queries the official endpoint and highlights the answer', (tester) async {
+    _useDesktopViewport(tester);
+    final uris = <Uri>[];
+    final service = TikuSearchService(fetcher: (uri) async {
+      uris.add(uri);
+      final q = uri.queryParameters['q'] ?? '';
+      if (q.contains('七绝圣手')) return _jsonp([_questionJson]);
+      return _jsonp(const []);
+    });
+    final ctrl = AppController(storage: _MemStorage());
+    await tester.pumpWidget(_harness(ctrl, service: service));
+    await tester.pump();
+
+    expect(find.text('查询结果'), findsOneWidget);
+    expect(find.text('输入关键词开始查题'), findsOneWidget);
+    expect(find.textContaining('仅支持 macOS 与 Windows 桌面版'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '七绝圣手');
+    await tester.pump();
+    await tester.tap(find.text('搜索'));
+    await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+
+    expect(uris, hasLength(1));
+    expect(uris.single.host, 'xyqtbq.webapp.163.com');
+    expect(uris.single.queryParameters['q'], '七绝圣手');
+    expect(uris.single.queryParameters['c'], '');
+    expect(uris.single.queryParameters['f'], 'show');
+    expect(find.text('最佳匹配'), findsOneWidget);
+    expect(find.text('精确匹配'), findsOneWidget);
+    expect(find.textContaining('七绝圣手'), findsWidgets);
+    expect(find.text('王昌龄'), findsOneWidget);
+    expect(find.text('苏轼'), findsOneWidget);
+    expect(find.text('答案'), findsOneWidget);
+    expect(find.text('古代常识'), findsNWidgets(2));
+
+    await _teardown(tester, ctrl);
+  });
+
+  testWidgets('category chip re-runs the search and shows the scoped empty state', (tester) async {
+    _useDesktopViewport(tester);
+    final uris = <Uri>[];
+    final service = TikuSearchService(fetcher: (uri) async {
+      uris.add(uri);
+      final c = uri.queryParameters['c'] ?? '';
+      if (c == '历史知识') return _jsonp(const []);
+      return _jsonp([_questionJson]);
+    });
+    final ctrl = AppController(storage: _MemStorage());
+    await tester.pumpWidget(_harness(ctrl, service: service));
+    await tester.enterText(find.byType(TextField), '七绝圣手');
+    await tester.pump();
+    await tester.tap(find.text('搜索'));
+    await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+    expect(find.text('王昌龄'), findsOneWidget);
+
+    await tester.tap(find.text('历史知识'));
+    await _pumpUntil(tester, () => find.text('没有找到相关题目').evaluate().isNotEmpty);
+    expect(uris.last.queryParameters['c'], '历史知识');
+    expect(find.textContaining('当前分类「历史知识」下没有结果'), findsOneWidget);
+    final requestsBeforeAll = uris.length;
+
+    await tester.tap(find.text('全部'));
+    await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+    expect(uris.length, requestsBeforeAll);
+    expect(find.text('王昌龄'), findsOneWidget);
+
+    await _teardown(tester, ctrl);
+  });
+
+  testWidgets('typo query falls back to fuzzy matching and shows confidence', (tester) async {
+    _useDesktopViewport(tester);
+    final queries = <String>[];
+    final service = TikuSearchService(fetcher: (uri) async {
+      final q = uri.queryParameters['q'] ?? '';
+      queries.add(q);
+      if (q.contains('七绝圣手') || q == '的唐代诗人是') return _jsonp([_questionJson]);
+      return _jsonp(const []);
+    });
+    final ctrl = AppController(storage: _MemStorage());
+    await tester.pumpWidget(_harness(ctrl, service: service));
+    await tester.enterText(find.byType(TextField), '被称为七绝胜手的唐代诗人是');
+    await tester.pump();
+    await tester.tap(find.text('搜索'));
+    await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+
+    expect(find.text('王昌龄'), findsOneWidget);
+    expect(find.text('模糊匹配'), findsOneWidget);
+    expect(find.textContaining('模糊匹配 '), findsOneWidget);
+    expect(queries.length, greaterThan(1));
+    expect(queries.first, '被称为七绝胜手的唐代诗人是');
+
+    await _teardown(tester, ctrl);
+  });
+
+  testWidgets('search failure shows the error state and retry recovers', (tester) async {
+    _useDesktopViewport(tester);
+    var calls = 0;
+    final service = TikuSearchService(fetcher: (uri) async {
+      calls++;
+      if (calls == 1) throw Exception('network down');
+      return _jsonp([_questionJson]);
+    });
+    final ctrl = AppController(storage: _MemStorage());
+    await tester.pumpWidget(_harness(ctrl, service: service));
+    await tester.enterText(find.byType(TextField), '七绝圣手');
+    await tester.pump();
+    await tester.tap(find.text('搜索'));
+    await _pumpUntil(tester, () => find.text('搜索失败').evaluate().isNotEmpty);
+
+    expect(find.text('搜索失败'), findsOneWidget);
+    expect(find.text('无法连接官方题库，请检查网络后重试'), findsOneWidget);
+
+    await tester.tap(find.text('重试'));
+    await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+    expect(find.text('王昌龄'), findsOneWidget);
+
+    await _teardown(tester, ctrl);
+  });
+
+  testWidgets('home tool card opens the quiz page and the breadcrumb returns home', (tester) async {
+    _useDesktopViewport(tester);
+    final ctrl = AppController(storage: _MemStorage());
+    final service = TikuSearchService(fetcher: (_) async => _jsonp(const []));
+    await tester.pumpWidget(ControllerScope(
+      controller: ctrl,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: ctrl,
+            builder: (context, _) => SizedBox(
+              width: 1280,
+              height: 800,
+              child: ctrl.view is QuizView
+                  ? QuizPage(controller: ctrl, searchService: service)
+                  : HomePage(controller: ctrl),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    expect(find.text('科举会试答题器'), findsOneWidget);
+    expect(find.text('剪贴板历史'), findsOneWidget);
+    expect(find.text('文本片段'), findsNothing);
+
+    await tester.tap(find.text('科举会试答题器'));
+    await tester.pump();
+    expect(ctrl.view, isA<QuizView>());
+    await tester.pump();
+    expect(find.text('查询结果'), findsOneWidget);
+
+    await tester.tap(find.text('工具箱'));
+    await tester.pump();
+    expect(ctrl.view, isA<HomeView>());
+    expect(find.text('剪贴板历史'), findsOneWidget);
+
+    await _teardown(tester, ctrl);
+  });
+
+  testWidgets(
+    'macOS auto search lists windows, OCRs the chosen window and shows the answer',
+    (tester) async {
+      _useDesktopViewport(tester);
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      var ocrCount = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'requestAccess':
+            return true;
+          case 'openSettings':
+            return null;
+          case 'listWindows':
+            return [
+              {'id': 42, 'title': '梦幻西游 ONLINE', 'owner': '梦幻西游', 'width': 1280, 'height': 720},
+              {'id': 43, 'title': '访达', 'owner': 'Finder', 'width': 800, 'height': 600},
+            ];
+          case 'ocrWindow':
+            ocrCount++;
+            return {
+              'width': 1280,
+              'height': 720,
+              'lines': [
+                {'text': '梦幻西游', 'x': 0.1, 'y': 0.02, 'w': 0.1, 'h': 0.03},
+                {'text': '第 1 题', 'x': 0.1, 'y': 0.1, 'w': 0.1, 'h': 0.03},
+                {'text': '被称为“七绝圣手”的唐代诗人是？', 'x': 0.1, 'y': 0.2, 'w': 0.8, 'h': 0.05},
+                {'text': 'A. 王昌龄', 'x': 0.1, 'y': 0.3, 'w': 0.2, 'h': 0.04},
+                {'text': 'B. 苏轼', 'x': 0.1, 'y': 0.36, 'w': 0.2, 'h': 0.04},
+              ],
+            };
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final fetched = <String>[];
+      final service = TikuSearchService(fetcher: (uri) async {
+        final q = uri.queryParameters['q'] ?? '';
+        fetched.add(q);
+        if (q.contains('七绝圣手')) return _jsonp([_questionJson]);
+        return _jsonp(const []);
+      });
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: service,
+        interval: const Duration(milliseconds: 50),
+      ));
+      await tester.pump();
+      expect(find.text('尚未选择答题窗口'), findsOneWidget);
+
+      await tester.tap(find.text('选择答题窗口'));
+      await _pumpUntil(tester, () => find.text('屏幕上的窗口').evaluate().isNotEmpty);
+      expect(find.text('屏幕上的窗口'), findsOneWidget);
+      expect(find.text('梦幻西游 ONLINE'), findsOneWidget);
+      expect(find.text('梦幻西游 · 1280 × 720'), findsOneWidget);
+
+      await tester.tap(find.text('梦幻西游 ONLINE'));
+      await tester.pump();
+      await tester.tap(find.text('开始监视'));
+      await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+
+      expect(find.text('监视中'), findsOneWidget);
+      expect(find.text('正确答案'), findsOneWidget);
+      expect(find.text('王昌龄'), findsOneWidget);
+      expect(find.text('已找到匹配答案'), findsOneWidget);
+      expect(find.text('识别到：被称为“七绝圣手”的唐代诗人是？'), findsOneWidget);
+      final ocrCalls = calls.where((c) => c.method == 'ocrWindow').toList();
+      expect(ocrCalls, isNotEmpty);
+      final args = Map<Object?, Object?>.from(ocrCalls.first.arguments as Map);
+      expect(args['windowId'], 42);
+      expect(fetched, isNotEmpty);
+      expect(fetched.first, contains('七绝圣手'));
+
+      final fetchedBefore = fetched.length;
+      final ocrBefore = ocrCount;
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(ocrCount, greaterThan(ocrBefore));
+      expect(fetched.length, fetchedBefore);
+
+      await tester.tap(find.text('停止监视'));
+      await tester.pump();
+      expect(find.text('未启动'), findsOneWidget);
+      final ocrAfterStop = ocrCount;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(ocrCount, ocrAfterStop);
+
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'macOS auto search explains missing screen recording access and re-checks after granting',
+    (tester) async {
+      _useDesktopViewport(tester);
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var granted = false;
+      var openedSettings = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'requestAccess':
+            return granted;
+          case 'openSettings':
+            openedSettings++;
+            return null;
+          case 'listWindows':
+            return granted
+                ? [
+                    {'id': 7, 'title': '梦幻西游', 'owner': 'Game', 'width': 1024, 'height': 768},
+                  ]
+                : <Object?>[];
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: TikuSearchService(fetcher: (_) async => _jsonp(const [])),
+      ));
+      await tester.pump();
+      await tester.tap(find.text('选择答题窗口'));
+      await _pumpUntil(tester, () => find.text('需要「屏幕录制」权限').evaluate().isNotEmpty);
+
+      expect(find.text('需要「屏幕录制」权限'), findsOneWidget);
+      expect(find.textContaining('隐私与安全性 → 屏幕录制'), findsOneWidget);
+      await tester.tap(find.text('打开系统设置'));
+      await tester.pump();
+      expect(openedSettings, 1);
+
+      granted = true;
+      await tester.tap(find.text('重新检测'));
+      await _pumpUntil(tester, () => find.text('屏幕上的窗口').evaluate().isNotEmpty);
+      expect(find.text('屏幕上的窗口'), findsOneWidget);
+      expect(find.text('梦幻西游'), findsOneWidget);
+
+      await tester.tap(find.text('开始监视'));
+      await tester.pump();
+      expect(find.text('屏幕上的窗口'), findsOneWidget);
+      expect(find.text('尚未选择答题窗口'), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pump();
+      expect(find.text('屏幕上的窗口'), findsNothing);
+
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Windows auto search recovers from a blocked window capture without macOS permission UI',
+    (tester) async {
+      _useDesktopViewport(tester);
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var granted = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'requestAccess':
+            return granted;
+          case 'openSettings':
+            fail('Windows should never open macOS privacy settings');
+          case 'listWindows':
+            return granted
+                ? [
+                    {'id': 9, 'title': '梦幻西游 ONLINE', 'owner': 'mhxy', 'width': 1280, 'height': 720},
+                  ]
+                : <Object?>[];
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: TikuSearchService(fetcher: (_) async => _jsonp(const [])),
+      ));
+      await tester.pump();
+      await tester.tap(find.text('选择答题窗口'));
+      await _pumpUntil(tester, () => find.text('无法开启窗口截屏').evaluate().isNotEmpty);
+
+      expect(find.text('无法开启窗口截屏'), findsOneWidget);
+      expect(find.textContaining('请确认要答题的窗口没有被最小化'), findsOneWidget);
+      expect(find.text('打开系统设置'), findsNothing);
+      expect(find.text('重新检测'), findsOneWidget);
+
+      granted = true;
+      await tester.tap(find.text('重新检测'));
+      await _pumpUntil(tester, () => find.text('屏幕上的窗口').evaluate().isNotEmpty);
+      expect(find.text('屏幕上的窗口'), findsOneWidget);
+      expect(find.text('梦幻西游 ONLINE'), findsOneWidget);
+      expect(find.text('mhxy · 1280 × 720'), findsOneWidget);
+
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'Windows auto search OCRs the chosen window and shows the matched answer',
+    (tester) async {
+      _useDesktopViewport(tester);
+      const channel = MethodChannel(WindowOcr.channelName);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'requestAccess':
+            return true;
+          case 'listWindows':
+            return [
+              {'id': 4201, 'title': '梦幻西游 ONLINE', 'owner': 'mhxy', 'width': 1280, 'height': 720},
+            ];
+          case 'ocrWindow':
+            return {
+              'width': 1280,
+              'height': 720,
+              'lines': [
+                {'text': '第 1 题', 'x': 0.1, 'y': 0.08, 'w': 0.1, 'h': 0.03},
+                {'text': '被称为“七绝圣手”的唐代诗人是？', 'x': 0.1, 'y': 0.18, 'w': 0.8, 'h': 0.05},
+                {'text': 'A. 王昌龄', 'x': 0.1, 'y': 0.28, 'w': 0.2, 'h': 0.04},
+              ],
+            };
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final service = TikuSearchService(fetcher: (uri) async {
+        final q = uri.queryParameters['q'] ?? '';
+        if (q.contains('七绝圣手')) return _jsonp([_questionJson]);
+        return _jsonp(const []);
+      });
+      final ctrl = AppController(storage: _MemStorage());
+      await tester.pumpWidget(_harness(
+        ctrl,
+        service: service,
+        interval: const Duration(milliseconds: 50),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('选择答题窗口'));
+      await _pumpUntil(tester, () => find.text('屏幕上的窗口').evaluate().isNotEmpty);
+      await tester.tap(find.text('梦幻西游 ONLINE'));
+      await tester.pump();
+      await tester.tap(find.text('开始监视'));
+      await _pumpUntil(tester, () => find.text('王昌龄').evaluate().isNotEmpty);
+
+      expect(find.text('监视中'), findsOneWidget);
+      expect(find.text('正确答案'), findsOneWidget);
+      expect(find.text('王昌龄'), findsOneWidget);
+      final ocrCalls = calls.where((c) => c.method == 'ocrWindow').toList();
+      expect(ocrCalls, isNotEmpty);
+      final args = Map<Object?, Object?>.from(ocrCalls.first.arguments as Map);
+      expect(args['windowId'], 4201);
+      expect(calls.any((c) => c.method == 'openSettings'), isFalse);
+
+      await tester.tap(find.text('停止监视'));
+      await tester.pump();
+      expect(find.text('未启动'), findsOneWidget);
+
+      await _teardown(tester, ctrl);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+}
