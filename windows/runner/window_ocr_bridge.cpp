@@ -484,6 +484,7 @@ void WindowOcrBridge::WorkerLoop() {
       result->Success(flutter::EncodableValue(std::move(payload)));
     });
   }
+}
 
 void WindowOcrBridge::PostToPlatformThread(std::function<void()> callback) {
   if (dispatcher_window_ == nullptr) return;
