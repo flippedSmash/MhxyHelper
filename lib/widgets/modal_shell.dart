@@ -15,6 +15,7 @@ class ModalCard extends StatelessWidget {
   final bool closeOnBackdrop;
   final EdgeInsetsGeometry padding;
   final double radius;
+  final bool scrollable;
 
   const ModalCard({
     super.key,
@@ -24,6 +25,7 @@ class ModalCard extends StatelessWidget {
     this.closeOnBackdrop = true,
     this.padding = const EdgeInsets.all(24),
     this.radius = 20,
+    this.scrollable = true,
   });
 
   @override
@@ -76,10 +78,15 @@ class ModalCard extends StatelessWidget {
                             ],
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: SingleChildScrollView(
-                            padding: padding,
-                            child: child,
-                          ),
+                          child: scrollable
+                              ? SingleChildScrollView(
+                                  padding: padding,
+                                  child: child,
+                                )
+                              : Padding(
+                                  padding: padding,
+                                  child: child,
+                                ),
                         ),
                       ),
                     ),

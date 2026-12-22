@@ -6,22 +6,35 @@ import 'package:flutter/foundation.dart';
 import '../data/seed.dart';
 import '../models/script.dart';
 import '../models/state.dart';
+import '../models/tools.dart';
 import '../core/file_export.dart';
+import '../core/dungeon_guide.dart';
+import '../core/guide_image_repository.dart';
 import '../core/native_playback.dart';
 import '../core/storage.dart';
 import '../core/utils.dart';
 
 class AppController extends ChangeNotifier {
-  AppController({ScriptStorage? storage}) : _storage = storage ?? ScriptStorage() {
+  AppController({
+    ScriptStorage? storage,
+    DungeonGuideRepository? guideRepository,
+    GuideImageRepository? guideImageRepository,
+  })  : _storage = storage ?? ScriptStorage(),
+        guideRepository = guideRepository ?? DungeonGuideRepository(),
+        guideImageRepository = guideImageRepository ?? GuideImageRepository() {
     _scripts = _loadScripts();
   }
 
   static const String storageKey = 'mhxyhelper.prototype.v1';
 
   final ScriptStorage _storage;
+  final DungeonGuideRepository guideRepository;
+  final GuideImageRepository guideImageRepository;
   late List<Script> _scripts;
   AppView _view = const HomeView();
   ModalState? _modal;
+  MiniToolKind? _tool;
+  int cbgRatio = 200;
   bool _leaveConfirm = false;
   String? _highlightId;
   PlaybackInfo? _playback;
@@ -36,6 +49,7 @@ class AppController extends ChangeNotifier {
   List<Script> get scripts => _scripts;
   AppView get view => _view;
   ModalState? get modal => _modal;
+  MiniToolKind? get activeTool => _tool;
   bool get leaveConfirm => _leaveConfirm;
   String? get highlightId => _highlightId;
   PlaybackInfo? get playback => _playback;
@@ -71,6 +85,7 @@ class AppController extends ChangeNotifier {
     if (v is RecordView) return '新建录制';
     if (v is EditorView) return '编辑脚本';
     if (v is QuizView) return '梦幻答题器';
+    if (v is GuideView) return '副本日常攻略';
     return '工具箱';
   }
 
@@ -80,6 +95,7 @@ class AppController extends ChangeNotifier {
     if (v is RecordView) return '录制最长 10 秒，到时自动停止';
     if (v is EditorView) return '间隔与步骤修改保存后生效';
     if (v is QuizView) return '题库来自梦幻西游官方题库 · 支持手动搜索与自动答题';
+    if (v is GuideView) return '支持标题模糊搜索与拼音首字母搜索';
     return '按已绑定的快捷键可直接执行脚本';
   }
 
@@ -183,7 +199,7 @@ class AppController extends ChangeNotifier {
   void openList() => _setView(const ListPageView());
 
   void backToHome() {
-    if (_view is ListPageView || _view is QuizView) {
+    if (_view is ListPageView || _view is QuizView || _view is GuideView) {
       _setView(const HomeView());
     } else if (_view is EditorView) {
       pushToast('请先保存或取消当前编辑', ToastTone.info);
@@ -208,6 +224,16 @@ class AppController extends ChangeNotifier {
     _setView(const QuizView());
   }
 
+  void openGuide() {
+    if (_playback != null) {
+      _playback = null;
+      unawaited(NativePlayback.stop());
+    }
+    _modal = null;
+    _tool = null;
+    _setView(const GuideView());
+  }
+
   void openEditor(String scriptId) {
     if (scriptById(scriptId) == null) return;
     _modal = null;
@@ -216,6 +242,22 @@ class AppController extends ChangeNotifier {
 
   void comingSoon(String toolName) {
     pushToast('「$toolName」正在制作中，敬请期待', ToastTone.info);
+  }
+
+  void openTool(MiniToolKind kind) {
+    if (kind == MiniToolKind.dungeon) {
+      openGuide();
+      return;
+    }
+    _modal = null;
+    _tool = kind;
+    _notify();
+  }
+
+  void closeTool() {
+    if (_tool == null) return;
+    _tool = null;
+    _notify();
   }
 
   void windowControl(String label) {

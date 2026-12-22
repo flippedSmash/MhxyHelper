@@ -21,6 +21,8 @@ class AppTextField extends StatefulWidget {
   final Color fillColor;
   final bool readOnly;
   final String? semanticsLabel;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextInputType? keyboardType;
 
   const AppTextField({
     super.key,
@@ -40,6 +42,8 @@ class AppTextField extends StatefulWidget {
     this.fillColor = T.surface,
     this.readOnly = false,
     this.semanticsLabel,
+    this.inputFormatters,
+    this.keyboardType,
   });
 
   @override
@@ -108,6 +112,8 @@ class _AppTextFieldState extends State<AppTextField> {
                 readOnly: widget.readOnly,
                 maxLines: 1,
                 maxLength: widget.maxLength,
+                inputFormatters: widget.inputFormatters,
+                keyboardType: widget.keyboardType,
                 textAlignVertical: TextAlignVertical.center,
                 style: textStyle,
                 cursorWidth: 1.5,

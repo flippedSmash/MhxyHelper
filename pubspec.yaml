@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  html: ^0.15.8
+  image: ^4.5.4
+  lpinyin: ^2.0.3
   web: ^1.1.1
 
 dev_dependencies:
@@ -23,3 +26,5 @@ flutter:
     - assets/quiz/xueba.json
     - assets/quiz/teacher.json
     - assets/quiz/teacher/
+    - assets/jingmai/jingmai.json
+    - assets/jingmai/icons/

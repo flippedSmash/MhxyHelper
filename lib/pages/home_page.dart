@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/step_meta.dart';
 import '../core/utils.dart';
 import '../models/script.dart';
+import '../models/tools.dart';
 import '../state/app_controller.dart';
 import '../theme/tokens.dart';
 import '../widgets/bits.dart';
@@ -26,6 +27,53 @@ const _SoonTool _quizTool = _SoonTool(
 const List<_SoonTool> _soonTools = [
   _SoonTool('剪贴板历史', '搜索最近复制过的内容，重新置顶或固定常用条目。', Icons.assignment_outlined, Tone.amber),
   _SoonTool('批量重命名', '按规则一次性整理文件命名，支持预览与撤销。', Icons.folder_copy_outlined, Tone.green),
+];
+
+class _MiniTool {
+  final MiniToolKind kind;
+  final String name;
+  final String desc;
+  final IconData icon;
+  final Tone tone;
+  const _MiniTool(this.kind, this.name, this.desc, this.icon, this.tone);
+}
+
+const List<_MiniTool> _miniTools = [
+  _MiniTool(
+    MiniToolKind.wuse,
+    '五色灵尘',
+    '输入单价、藏宝阁比例和体力价格，估算各级合成成本。',
+    Icons.auto_awesome_outlined,
+    Tone.amber,
+  ),
+  _MiniTool(
+    MiniToolKind.xinghui,
+    '星辉石',
+    '3 合 1 合成路线，自动汇总 1 级数量与体力成本。',
+    Icons.diamond_outlined,
+    Tone.blue,
+  ),
+  _MiniTool(
+    MiniToolKind.gem,
+    '宝石',
+    '2 合 1 合成，12 级以上额外材料一并计入成本。',
+    Icons.hexagon_outlined,
+    Tone.green,
+  ),
+  _MiniTool(
+    MiniToolKind.jingmai,
+    '奇经八脉',
+    '复刻官方经脉模拟器，搭配经脉并实时查看乾元丹消耗。',
+    Icons.hub_outlined,
+    Tone.accent,
+  ),
+  _MiniTool(
+    MiniToolKind.dungeon,
+    '副本日常攻略',
+    '按日常活动、副本、看戏、神器等分类整理，支持标题与首字母搜索。',
+    Icons.menu_book_outlined,
+    Tone.blue,
+  ),
 ];
 
 const List<double> _waveBars = [22, 38, 52, 30, 66, 44, 74, 58, 34, 48, 80, 62, 40, 54, 28, 70, 46, 36];
@@ -149,6 +197,116 @@ class HomePage extends StatelessWidget {
                     ),
                   ],
                 ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 24, bottom: 12),
+                child: Row(
+                  children: [
+                    Text('小工具合集', style: T.sans(size: 13, weight: FontWeight.w600, color: T.ink2)),
+                    const SizedBox(width: 12),
+                    Expanded(child: Container(height: 1, color: T.lineStrong)),
+                    const SizedBox(width: 12),
+                    Text('05', style: T.mono(size: 12, weight: FontWeight.w600, color: T.muted2)),
+                  ],
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < _miniTools.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: _MiniToolCard(
+                        key: ValueKey('mini-tool-card-${_miniTools[i].kind.name}'),
+                        tool: _miniTools[i],
+                        onTap: () => controller.openTool(_miniTools[i].kind),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniToolCard extends StatefulWidget {
+  final _MiniTool tool;
+  final VoidCallback onTap;
+  const _MiniToolCard({super.key, required this.tool, required this.onTap});
+
+  @override
+  State<_MiniToolCard> createState() => _MiniToolCardState();
+}
+
+class _MiniToolCardState extends State<_MiniToolCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tool = widget.tool;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          transform: Matrix4.translationValues(0, _hovered ? -2 : 0, 0),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          decoration: BoxDecoration(
+            color: _hovered ? T.surface : Colors.white.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _hovered ? T.lineStrong : T.line),
+            boxShadow: _hovered ? T.shadowMd : T.shadowSm,
+          ),
+          child: Stack(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      IconBadge(icon: tool.icon, tone: tool.tone, size: 36, iconSize: 18, radius: 10),
+                      const SizedBox(width: 8),
+                      const BadgeLive('可用'),
+                      const Spacer(),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    tool.name,
+                    style: T.sans(size: 14.5, weight: FontWeight.w700, letterSpacing: -0.15),
+                  ),
+                  const SizedBox(height: 5),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: SizedBox(
+                      height: 40,
+                      child: Text(
+                        tool.desc,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.sans(size: 12, color: T.muted, height: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Icon(
+                  Icons.north_east_rounded,
+                  size: 15,
+                  color: _hovered ? T.accent : T.muted2,
+                ),
               ),
             ],
           ),

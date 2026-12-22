@@ -25,6 +25,10 @@ class QuizView extends AppView {
   const QuizView();
 }
 
+class GuideView extends AppView {
+  const GuideView();
+}
+
 enum ModalKind { shortcut, rename, delete }
 
 class ModalState {

@@ -9,6 +9,7 @@
 #include "win32_window.h"
 
 namespace mhxy {
+class ExternalLinkBridge;
 class InputPlayback;
 class SystemKeyBridge;
 class WindowOcrBridge;
@@ -35,11 +36,13 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // Native bridges for playback, system shortcut observation, and window OCR.
-  // Declared after flutter_controller_ so they are destroyed before it.
+  // Native bridges for playback, system shortcut observation, window OCR, and
+  // opening external links. Declared after flutter_controller_ so they are
+  // destroyed before it.
   std::unique_ptr<mhxy::InputPlayback> input_playback_;
   std::unique_ptr<mhxy::SystemKeyBridge> system_key_bridge_;
   std::unique_ptr<mhxy::WindowOcrBridge> window_ocr_bridge_;
+  std::unique_ptr<mhxy::ExternalLinkBridge> external_link_bridge_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -7,6 +7,7 @@ import '../core/utils.dart';
 import '../models/script.dart';
 import '../models/state.dart';
 import '../pages/editor_page.dart';
+import '../pages/guide_page.dart';
 import '../pages/home_page.dart';
 import '../pages/quiz_page.dart';
 import '../pages/recording_page.dart';
@@ -22,6 +23,7 @@ import 'playback_dock.dart';
 import 'rename_modal.dart';
 import 'review_modal.dart';
 import 'shortcut_modal.dart';
+import 'tool_modal.dart';
 
 /* ------------------------------------------------------------------ */
 /* Desktop backdrop + scaled window                                    */
@@ -158,7 +160,7 @@ class _AppWindowState extends State<AppWindow> {
     if (event is! KeyDownEvent) return false;
     final ctrl = _ctrl;
     if (ctrl == null) return false;
-    if (ctrl.modal != null || ctrl.review != null) return false;
+    if (ctrl.modal != null || ctrl.review != null || ctrl.activeTool != null) return false;
     final view = ctrl.view;
     if (view is! HomeView && view is! ListPageView) return false;
 
@@ -190,6 +192,7 @@ class _AppWindowState extends State<AppWindow> {
     final modal = ctrl.activeModal;
     final review = ctrl.review;
     final playback = ctrl.playback;
+    final tool = ctrl.activeTool;
 
     final viewKey = switch (view) {
       HomeView() => 'home',
@@ -197,6 +200,7 @@ class _AppWindowState extends State<AppWindow> {
       RecordView() => 'record',
       EditorView(:final scriptId) => 'editor-$scriptId',
       QuizView() => 'quiz',
+      GuideView() => 'guide',
     };
 
     String? uniqueKey;
@@ -210,6 +214,8 @@ class _AppWindowState extends State<AppWindow> {
         page = RecordingPage(key: const ValueKey('recording-page'), controller: ctrl);
       case QuizView():
         page = QuizPage(key: const ValueKey('quiz-page'), controller: ctrl);
+      case GuideView():
+        page = GuidePage(key: const ValueKey('guide-page'), controller: ctrl);
       case EditorView(:final scriptId):
         final script = ctrl.scriptById(scriptId);
         if (script == null) {
@@ -315,6 +321,10 @@ class _AppWindowState extends State<AppWindow> {
               ),
             ),
           if (modalWidget != null) Positioned.fill(child: modalWidget),
+          if (tool != null)
+            Positioned.fill(
+              child: ToolModal(key: ValueKey('tool-${tool.name}'), kind: tool),
+            ),
           if (review != null)
             Positioned.fill(
               child: ReviewModal(

@@ -26,7 +26,7 @@ if [[ -z "$FLUTTER_BIN" || ! -x "$FLUTTER_BIN" ]]; then
   exit 1
 fi
 
-for tool in swiftc codesign iconutil hdiutil xcrun ditto; do
+for tool in swiftc codesign iconutil hdiutil xcrun ditto python3; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "缺少工具：$tool" >&2
     exit 1
@@ -166,6 +166,8 @@ let inputSynth = InputSynth()
 inputSynth.attach(messenger: flutterViewController.engine.binaryMessenger)
 let windowOCR = WindowOCR()
 windowOCR.attach(messenger: flutterViewController.engine.binaryMessenger)
+let externalLink = ExternalLink()
+externalLink.attach(messenger: flutterViewController.engine.binaryMessenger)
 
 window.center()
 window.makeKeyAndOrderFront(nil)
@@ -192,6 +194,7 @@ xcrun swiftc \
   "$ROOT/macos/Runner/SystemKeyTap.swift" \
   "$ROOT/macos/Runner/InputSynth.swift" \
   "$ROOT/macos/Runner/WindowOCR.swift" \
+  "$ROOT/macos/Runner/ExternalLink.swift" \
   "$ROOT/macos/Flutter/GeneratedPluginRegistrant.swift" \
   -o "$APP/Contents/MacOS/$EXECUTABLE_NAME"
 
