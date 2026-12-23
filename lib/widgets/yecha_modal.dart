@@ -52,6 +52,7 @@ class _YechaModalState extends State<YechaModal> {
   YechaReportPeriod? _reportPeriod;
   bool _retainOpen = false;
   bool _mini = false;
+  bool _miniDateOpen = false;
   final ScrollController _recordsScroll = ScrollController();
 
   @override
@@ -72,6 +73,7 @@ class _YechaModalState extends State<YechaModal> {
     if (_notice != null) _noticeTimer?.cancel();
     setState(() {
       _mini = !_mini;
+      _miniDateOpen = false;
       _notice = null;
     });
   }
@@ -155,7 +157,7 @@ class _YechaModalState extends State<YechaModal> {
         const _YechaBannerData(
           kind: _YechaBannerKind.god,
           title: '狗托五黄！',
-          subtitle: '五只金龟齐出海，这波奖励直接拉满！',
+          subtitle: '成群金龟齐出海，这波奖励直接拉满！',
         ),
       );
     } else if (option.isHidden) {
@@ -173,11 +175,14 @@ class _YechaModalState extends State<YechaModal> {
         widget.store.entriesFor(_selectedDateKey),
       );
       if (streak >= 10) {
+        final number = yechaChineseNumber(streak);
         _showBanner(
-          const _YechaBannerData(
+          _YechaBannerData(
             kind: _YechaBannerKind.ten,
-            title: '十连画魂！',
-            subtitle: '十连画魂，你是来给网易送温暖的吗？',
+            title: '$number连画魂！',
+            subtitle: streak >= 20
+                ? '你已经无敌了，大A都没你能绿！'
+                : '$number连画魂，你是来给网易送温暖的吗？',
           ),
         );
       } else if (streak == 3) {
@@ -200,7 +205,7 @@ class _YechaModalState extends State<YechaModal> {
         const _YechaBannerData(
           kind: _YechaBannerKind.god,
           title: '狗托五黄！',
-          subtitle: '五只金龟齐出海，这波奖励直接拉满！',
+          subtitle: '成群金龟齐出海，这波奖励直接拉满！',
         ),
       );
     } else if (option.isHidden) {
@@ -232,18 +237,22 @@ class _YechaModalState extends State<YechaModal> {
   }
 
   void _selectDate(String key) {
-    if (_selectedDateKey == key) return;
+    final changed = _selectedDateKey != key;
     setState(() {
-      _selectedDateKey = key;
-      _selectedOptionKey = null;
+      if (changed) {
+        _selectedDateKey = key;
+        _selectedOptionKey = null;
+      }
+      if (_mini) _miniDateOpen = false;
     });
-    _scrollRecordsToTop();
+    if (changed) _scrollRecordsToTop();
   }
 
   void _pickDate(String key) {
     final changed = _selectedDateKey != key;
     setState(() {
       _datePickerOpen = false;
+      _miniDateOpen = false;
       if (changed) {
         _selectedDateKey = key;
         _selectedOptionKey = null;
@@ -712,10 +721,10 @@ class _YechaModalState extends State<YechaModal> {
           ),
           child: Row(
             children: [
-              const Icon(
-                Icons.sentiment_very_dissatisfied_rounded,
-                size: 20,
-                color: T.green,
+              const _YechaSprite(
+                key: ValueKey('yecha-doomed-sprite'),
+                asset: _YechaSprite.huahun,
+                height: 34,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -788,10 +797,10 @@ class _YechaModalState extends State<YechaModal> {
                 border: Border.all(color: const Color(0xFFB9F1CD)),
               ),
               alignment: Alignment.center,
-              child: const Icon(
-                Icons.brush_rounded,
-                size: 24,
-                color: Color(0xFF157A45),
+              child: const _YechaSprite(
+                key: ValueKey('yecha-ten-sprite'),
+                asset: _YechaSprite.huahun,
+                height: 42,
               ),
             ),
             const SizedBox(width: 11),
@@ -868,15 +877,15 @@ class _YechaModalState extends State<YechaModal> {
             title: mini ? '五开夜叉小窗' : '五开夜叉记录册',
             sub: mini
                 ? '五开 ×5 · 记录自动保存在本机'
-                : '五开记录梦魇夜叉奖励（奖励按 ×5 展示），自动展示提示价，支持保存、收益对比与周报月报。',
+                : '五开记录梦魇夜叉奖励（奖励按 ×5 展示），支持保存、收益对比与周报月报。',
             onClose: _closeTool,
             actions: [miniToggle],
           ),
-          if (mini) _buildDateBar(compact: true) else _buildDateBar(),
-          const SizedBox(height: 10),
           if (mini)
-            SizedBox(height: 480, child: _buildMiniBody(entries, comparison))
-          else
+            SizedBox(height: 480, child: _buildMiniBody(entries))
+          else ...[
+            _buildDateBar(),
+            const SizedBox(height: 10),
             SizedBox(
               height: 500,
               child: Row(
@@ -897,6 +906,7 @@ class _YechaModalState extends State<YechaModal> {
                 ],
               ),
             ),
+          ],
         ],
       ),
     );
@@ -1051,13 +1061,17 @@ class _YechaModalState extends State<YechaModal> {
     return option.estimate(prices);
   }
 
-  Widget _buildMiniBody(List<YechaEntry> entries, YechaComparison comparison) {
+  Widget _buildMiniBody(List<YechaEntry> entries) {
     final options = YechaCatalog.optionsFor(_category);
     final prices = widget.store.prices;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildMiniSummary(entries, comparison),
+        _buildMiniSummary(entries),
+        if (_miniDateOpen) ...[
+          const SizedBox(height: 7),
+          _buildDateBar(compact: true),
+        ],
         const SizedBox(height: 8),
         _CategoryTabs(
           selected: _category,
@@ -1089,71 +1103,37 @@ class _YechaModalState extends State<YechaModal> {
           ),
         ),
         const SizedBox(height: 8),
-        Expanded(child: _buildRecords(entries)),
+        Expanded(child: _buildRecords(entries, compact: true)),
       ],
     );
   }
 
-  Widget _buildMiniSummary(
-    List<YechaEntry> entries,
-    YechaComparison comparison,
-  ) {
+  Widget _buildMiniSummary(List<YechaEntry> entries) {
     final day = widget.store.dayFor(_selectedDateKey);
     final saved = day?.isSaved ?? false;
     final total = day?.total ?? 0;
-    final dateLabel = _summaryDateLabel(_selectedDateKey);
+    final countStyle = T.sans(
+      size: 10,
+      weight: FontWeight.w700,
+      color: T.ink2,
+      height: 1.1,
+      tabular: true,
+    );
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       decoration: BoxDecoration(
         color: T.surfaceSoft,
         borderRadius: BorderRadius.circular(13),
         border: Border.all(color: T.line),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        dateLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: T.sans(
-                          size: 10.5,
-                          weight: FontWeight.w600,
-                          color: T.muted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Container(
-                      height: 17,
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(
-                        color: saved ? T.greenSoft : const Color(0x0E1B1C19),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        saved ? '已保存' : '未保存',
-                        key: const ValueKey('yecha-save-status'),
-                        style: T.sans(
-                          size: 9.5,
-                          weight: FontWeight.w600,
-                          color: saved ? T.green : T.muted,
-                          height: 1.1,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                FittedBox(
+          Row(
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 104),
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Row(
@@ -1186,55 +1166,121 @@ class _YechaModalState extends State<YechaModal> {
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
+              ),
+              const SizedBox(width: 6),
               Text(
                 '${entries.length} 条',
                 key: const ValueKey('yecha-day-count'),
                 style: T.sans(
-                  size: 11.5,
+                  size: 11,
                   weight: FontWeight.w700,
                   color: T.ink2,
                   tabular: true,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                '画魂 ${day?.huahunCount ?? 0}',
-                key: const ValueKey('yecha-huahun-count'),
-                style: T.sans(
-                  size: 10.5,
-                  weight: FontWeight.w700,
-                  color: T.green,
-                  tabular: true,
+              const SizedBox(width: 8),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '三黄 ${day?.turtle3Count ?? 0}次',
+                        key: const ValueKey('yecha-turtle3-count'),
+                        style: countStyle.copyWith(
+                          color: const Color(0xFF8A6420),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '四黄 ${day?.turtle4Count ?? 0}次',
+                        key: const ValueKey('yecha-turtle4-count'),
+                        style: countStyle.copyWith(
+                          color: const Color(0xFFB07D16),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '五黄 ${day?.turtle5Count ?? 0}次',
+                        key: const ValueKey('yecha-turtle5-count'),
+                        style: countStyle.copyWith(
+                          color: const Color(0xFFD4A017),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '画魂 ${day?.huahunCount ?? 0}次',
+                        key: const ValueKey('yecha-huahun-count'),
+                        style: countStyle.copyWith(color: T.green),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                height: 17,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
                 decoration: BoxDecoration(
-                  color: comparison.hasPrevious
-                      ? (comparison.ratio! >= 0 ? T.greenSoft : T.accentSoft)
-                      : const Color(0x0E1B1C19),
-                  borderRadius: BorderRadius.circular(7),
+                  color: saved ? T.greenSoft : const Color(0x0E1B1C19),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  '较${comparison.previousWord} ${comparison.ratioLabel}',
-                  key: const ValueKey('yecha-compare-label'),
+                  saved ? '已保存' : '未保存',
+                  key: const ValueKey('yecha-save-status'),
                   style: T.sans(
-                    size: 10,
-                    weight: FontWeight.w700,
-                    color: !comparison.hasPrevious
-                        ? T.muted
-                        : (comparison.ratio! >= 0 ? T.green : T.accentDeep),
+                    size: 9.5,
+                    weight: FontWeight.w600,
+                    color: saved ? T.green : T.muted,
                     height: 1.1,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Tooltip(
+                  message: '选择日期',
+                  child: GestureDetector(
+                    key: const ValueKey('yecha-mini-date-toggle'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _miniDateOpen = !_miniDateOpen),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            yechaShortDate(_selectedDateKey),
+                            style: T.sans(
+                              size: 10.5,
+                              weight: FontWeight.w600,
+                              color: T.ink3,
+                              tabular: true,
+                            ),
+                          ),
+                          const SizedBox(width: 1),
+                          Icon(
+                            _miniDateOpen
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 17,
+                            color: T.muted,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1343,7 +1389,7 @@ class _YechaModalState extends State<YechaModal> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '画魂只有现金收益（默认 129 级 5k × 5 = 2.5w）；修改任一条画魂收益后，当天所有画魂都按该价格计算。同回合多只变异全部击杀，奖励可拿多份；携宝龙龟按全场累计只数结算。五开收益与提示价均按 ×5 展示。',
+                    '画魂只有现金收益（默认 129 级 5k × 5 = 2.5w）；修改任一条画魂收益后，当天所有画魂都按该价格计算。同回合多只变异全部击杀，奖励可拿多份；携宝龙龟按全场累计只数结算。五开收益均按 ×5 展示。',
                     style: T.sans(size: 10.5, color: T.ink3, height: 1.5),
                   ),
                 ),
@@ -1467,10 +1513,21 @@ class _YechaModalState extends State<YechaModal> {
               ),
               const SizedBox(width: 14),
               _SummaryStat(
-                label: '三黄 / 四黄 / 五黄',
-                value:
-                    '${day?.turtle3Count ?? 0} / ${day?.turtle4Count ?? 0} / ${day?.turtle5Count ?? 0}',
-                valueKey: const ValueKey('yecha-turtle-counts'),
+                label: '三黄',
+                value: '${day?.turtle3Count ?? 0} 次',
+                valueKey: const ValueKey('yecha-turtle3-count'),
+              ),
+              const SizedBox(width: 14),
+              _SummaryStat(
+                label: '四黄',
+                value: '${day?.turtle4Count ?? 0} 次',
+                valueKey: const ValueKey('yecha-turtle4-count'),
+              ),
+              const SizedBox(width: 14),
+              _SummaryStat(
+                label: '五黄',
+                value: '${day?.turtle5Count ?? 0} 次',
+                valueKey: const ValueKey('yecha-turtle5-count'),
               ),
               const SizedBox(width: 14),
               _SummaryStat(
@@ -1553,10 +1610,10 @@ class _YechaModalState extends State<YechaModal> {
     );
   }
 
-  Widget _buildRecords(List<YechaEntry> entries) {
+  Widget _buildRecords(List<YechaEntry> entries, {bool compact = false}) {
     final combos = yechaHuahunComboMarkers(entries);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+      padding: EdgeInsets.fromLTRB(12, compact ? 8 : 11, 12, compact ? 8 : 10),
       decoration: BoxDecoration(
         color: T.surfaceSoft,
         borderRadius: BorderRadius.circular(14),
@@ -1565,43 +1622,40 @@ class _YechaModalState extends State<YechaModal> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text(
-                '奖励记录',
-                style: T.sans(
-                  size: 12.5,
-                  weight: FontWeight.w700,
-                  color: T.ink2,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                height: 16,
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0x0E1B1C19),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '${entries.length} 条',
+          if (!compact) ...[
+            Row(
+              children: [
+                Text(
+                  '奖励记录',
                   style: T.sans(
-                    size: 10,
-                    weight: FontWeight.w600,
-                    color: T.muted,
-                    height: 1.2,
+                    size: 12.5,
+                    weight: FontWeight.w700,
+                    color: T.ink2,
                   ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                '点奖励行查看特效 · 支持修改收益',
-                style: T.sans(size: 10.5, color: T.muted2),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+                const SizedBox(width: 6),
+                Container(
+                  height: 16,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0x0E1B1C19),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '${entries.length} 条',
+                    style: T.sans(
+                      size: 10,
+                      weight: FontWeight.w600,
+                      color: T.muted,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           Expanded(
             child: entries.isEmpty
                 ? Center(
@@ -1645,6 +1699,7 @@ class _YechaModalState extends State<YechaModal> {
                         entry: entry,
                         option: option,
                         combo: combos[entry.id] ?? 0,
+                        compact: compact,
                         onTap: () => _onRecordTap(entry, option),
                         onEdit: () => _openEdit(entry),
                         onDelete: () => _deleteFromRow(entry),
@@ -1660,8 +1715,9 @@ class _YechaModalState extends State<YechaModal> {
   String _summaryDateLabel(String key) {
     final today = yechaTodayKey();
     if (key == today) return '今日收益 · ${yechaShortDate(key)}';
-    if (key == yechaPreviousDateKey(today))
+    if (key == yechaPreviousDateKey(today)) {
       return '昨日收益 · ${yechaShortDate(key)}';
+    }
     final date = yechaParseDateKey(key);
     if (date == null) return '当日收益';
     return '${date.month}月${date.day}日收益';
@@ -1859,11 +1915,12 @@ class _SummaryStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           label,
+          textAlign: TextAlign.center,
           style: T.sans(
             size: 10,
             weight: FontWeight.w500,
@@ -1875,6 +1932,7 @@ class _SummaryStat extends StatelessWidget {
         Text(
           value,
           key: valueKey,
+          textAlign: TextAlign.center,
           style: T.sans(
             size: 13.5,
             weight: FontWeight.w700,
@@ -1986,22 +2044,14 @@ class _RewardOptionCardState extends State<_RewardOptionCard> {
                       : null,
                 ),
                 alignment: Alignment.center,
-                child: huahun
-                    ? const Icon(Icons.brush_rounded, size: 16, color: T.green)
-                    : (_YechaSprite.assetFor(option) == null
-                          ? Icon(
-                              Icons.blur_on_rounded,
-                              size: 16,
-                              color: T.accentDeep,
-                            )
-                          : _YechaSprite(
-                              key: ValueKey(
-                                'yecha-option-sprite-${option.key}',
-                              ),
-                              asset: _YechaSprite.assetFor(option)!,
-                              height: option.isHidden ? 27 : 21,
-                              glow: option.isGod,
-                            )),
+                child: _YechaSprite.assetFor(option) == null
+                    ? Icon(Icons.blur_on_rounded, size: 16, color: T.accentDeep)
+                    : _YechaSprite(
+                        key: ValueKey('yecha-option-sprite-${option.key}'),
+                        asset: _YechaSprite.assetFor(option)!,
+                        height: option.isHidden ? 27 : (huahun ? 26 : 21),
+                        glow: option.isGod,
+                      ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -2196,22 +2246,14 @@ class _MiniRewardOptionCard extends StatelessWidget {
                       : null,
                 ),
                 alignment: Alignment.center,
-                child: huahun
-                    ? const Icon(Icons.brush_rounded, size: 14, color: T.green)
-                    : (_YechaSprite.assetFor(option) == null
-                          ? Icon(
-                              Icons.blur_on_rounded,
-                              size: 14,
-                              color: T.accentDeep,
-                            )
-                          : _YechaSprite(
-                              key: ValueKey(
-                                'yecha-option-sprite-${option.key}',
-                              ),
-                              asset: _YechaSprite.assetFor(option)!,
-                              height: option.isHidden ? 21 : 17,
-                              glow: pureGold,
-                            )),
+                child: _YechaSprite.assetFor(option) == null
+                    ? Icon(Icons.blur_on_rounded, size: 14, color: T.accentDeep)
+                    : _YechaSprite(
+                        key: ValueKey('yecha-option-sprite-${option.key}'),
+                        asset: _YechaSprite.assetFor(option)!,
+                        height: option.isHidden ? 21 : (huahun ? 20 : 17),
+                        glow: pureGold,
+                      ),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -2273,6 +2315,7 @@ class _YechaRecordRow extends StatelessWidget {
   final YechaEntry entry;
   final YechaRewardOption option;
   final int combo;
+  final bool compact;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -2282,6 +2325,7 @@ class _YechaRecordRow extends StatelessWidget {
     required this.entry,
     required this.option,
     this.combo = 0,
+    this.compact = false,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
@@ -2364,14 +2408,11 @@ class _YechaRecordRow extends StatelessWidget {
         child: Container(
           decoration: decoration,
           clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final earningsMaxWidth = constraints.maxWidth < 420
-                    ? 148.0
-                    : 210.0;
-                return Row(
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+                child: Row(
                   children: [
                     if (option.category == YechaCategory.wannian)
                       Container(
@@ -2401,12 +2442,18 @@ class _YechaRecordRow extends StatelessWidget {
                                 asset: _YechaSprite.youling,
                                 height: 27,
                               )
-                            : Icon(
-                                huahun
-                                    ? Icons.brush_rounded
-                                    : Icons.blur_on_rounded,
+                            : huahun
+                            ? _YechaSprite(
+                                key: ValueKey(
+                                  'yecha-record-sprite-${entry.id}',
+                                ),
+                                asset: _YechaSprite.huahun,
+                                height: 27,
+                              )
+                            : const Icon(
+                                Icons.blur_on_rounded,
                                 size: 15,
-                                color: huahun ? T.green : T.accentDeep,
+                                color: T.accentDeep,
                               ),
                       )
                     else if (tier >= 3)
@@ -2503,58 +2550,30 @@ class _YechaRecordRow extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  option.rewardDesc,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: T.sans(
-                                    size: 10.5,
-                                    color: T.muted,
-                                    height: 1.25,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                yechaTimeLabel(entry.createdAt),
-                                key: ValueKey('yecha-record-time-${entry.id}'),
-                                style: T.sans(
-                                  size: 9.5,
-                                  color: T.muted2,
-                                  height: 1.25,
-                                  tabular: true,
-                                ),
-                              ),
-                            ],
+                          Text(
+                            option.rewardDesc,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: T.sans(
+                              size: 10.5,
+                              color: T.muted,
+                              height: 1.25,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: earningsMaxWidth),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 1.5),
-                              child: Text(
-                                '收益 ',
-                                style: T.sans(
-                                  size: 9.5,
-                                  color: T.muted,
-                                  height: 1.1,
-                                ),
-                              ),
-                            ),
-                            Text(
+                    SizedBox(
+                      width: compact ? 82 : 104,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
                               '${formatYechaAmount(entry.earnings)}w',
                               key: ValueKey(
                                 'yecha-record-earnings-${entry.id}',
@@ -2569,21 +2588,19 @@ class _YechaRecordRow extends StatelessWidget {
                                 tabular: true,
                               ),
                             ),
-                            if (!entry.edited) ...[
-                              const SizedBox(width: 5),
-                              Text(
-                                '提示价 ${formatYechaAmount(entry.suggestedPrice)}w',
-                                key: ValueKey('yecha-record-hint-${entry.id}'),
-                                style: T.sans(
-                                  size: 9.5,
-                                  color: T.muted2,
-                                  height: 1.1,
-                                  tabular: true,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            yechaTimeLabel(entry.createdAt),
+                            key: ValueKey('yecha-record-time-${entry.id}'),
+                            style: T.sans(
+                              size: 9.5,
+                              color: T.muted2,
+                              height: 1.15,
+                              tabular: true,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -2607,18 +2624,22 @@ class _YechaRecordRow extends StatelessWidget {
                       hoverBg: T.accentSoft,
                       onPressed: onDelete,
                     ),
-                    if (combo > 0) ...[
-                      const SizedBox(width: 6),
-                      _ComboLabel(
+                  ],
+                ),
+              ),
+              if (combo > 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Center(
+                      child: _ComboLabel(
                         key: ValueKey('yecha-combo-${entry.id}'),
-                        label: combo >= 10 ? '十连击' : '三连击',
+                        label: yechaHuahunComboLabel(combo),
                         severe: combo >= 10,
                       ),
-                    ],
-                  ],
-                );
-              },
-            ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -3437,6 +3458,7 @@ class _ReportRow extends StatelessWidget {
 class _YechaSprite extends StatelessWidget {
   static const String longgui = 'assets/yecha/longgui.gif';
   static const String youling = 'assets/yecha/youling.gif';
+  static const String huahun = 'assets/yecha/huahun.gif';
 
   final String asset;
   final double height;
@@ -3450,6 +3472,7 @@ class _YechaSprite extends StatelessWidget {
   });
 
   static String? assetFor(YechaRewardOption option) {
+    if (option.isHuahun) return huahun;
     if (option.isHidden) return youling;
     if (option.category == YechaCategory.longgui) return longgui;
     return null;
@@ -3457,9 +3480,11 @@ class _YechaSprite extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isTurtle = asset == longgui;
-    // 长龙龟 176x140，变异幽灵 145x192。
-    final width = height * (isTurtle ? 176 / 140 : 145 / 192);
+    // 长龙龟 176x140，变异幽灵 145x192，画魂 160x160。
+    final ratio = asset == longgui
+        ? 176 / 140
+        : (asset == youling ? 145 / 192 : 1.0);
+    final width = height * ratio;
     final Widget image = Image.asset(
       asset,
       width: width,

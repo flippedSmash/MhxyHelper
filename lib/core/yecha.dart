@@ -18,8 +18,9 @@ enum YechaCategory {
     if (value is! String) return null;
     final upper = value.trim().toUpperCase();
     for (final category in values) {
-      if (category.code == upper || category.name.toUpperCase() == upper)
+      if (category.code == upper || category.name.toUpperCase() == upper) {
         return category;
+      }
     }
     return null;
   }
@@ -72,8 +73,9 @@ double roundYechaMoney(num value) => (value * 100).round() / 100;
 String formatYechaAmount(double value) {
   final rounded = roundYechaMoney(value);
   if (rounded == 0) return '0';
-  if (rounded == rounded.truncateToDouble())
+  if (rounded == rounded.truncateToDouble()) {
     return rounded.truncate().toString();
+  }
   return rounded
       .toStringAsFixed(2)
       .replaceFirst(RegExp(r'0+$'), '')
@@ -226,7 +228,7 @@ const _wannianOptions = <YechaRewardOption>[
     key: 'wannian_huahun',
     category: YechaCategory.wannian,
     name: '画魂',
-    rewardDesc: '现金 ×5（无物品奖励）',
+    rewardDesc: '现金 ×5',
     priceKeys: ['huahun'],
   ),
 ];
@@ -354,8 +356,9 @@ class YechaEntry {
   }) {
     if (raw is! Map) return null;
     final optionKey = raw['optionKey'];
-    if (optionKey is! String || YechaCatalog.byKey(optionKey) == null)
+    if (optionKey is! String || YechaCatalog.byKey(optionKey) == null) {
       return null;
+    }
     final idRaw = raw['id'];
     final id = idRaw is String && idRaw.isNotEmpty
         ? idRaw
@@ -742,13 +745,33 @@ Map<String, int> yechaHuahunComboMarkers(List<YechaEntry> entries) {
   for (final entry in entries.reversed) {
     if (entry.option?.isHuahun ?? false) {
       run++;
-      if (run == 3) markers[entry.id] = 3;
-      if (run == 10) markers[entry.id] = 10;
+      if (run == 3) {
+        markers[entry.id] = 3;
+      } else if (run >= 10) {
+        markers[entry.id] = run;
+      }
     } else {
       run = 0;
     }
   }
   return markers;
+}
+
+String yechaChineseNumber(int value) {
+  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (value <= 0) return '$value';
+  if (value < 10) return digits[value];
+  if (value < 100) {
+    final tens = value ~/ 10;
+    final ones = value % 10;
+    final head = tens == 1 ? '十' : '${digits[tens]}十';
+    return ones == 0 ? head : '$head${digits[ones]}';
+  }
+  return '$value';
+}
+
+String yechaHuahunComboLabel(int combo) {
+  return '${yechaChineseNumber(combo)}连击';
 }
 
 class YechaComparison {

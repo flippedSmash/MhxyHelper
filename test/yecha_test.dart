@@ -149,7 +149,7 @@ void main() {
       final huahun = YechaCatalog.byKey('wannian_huahun')!;
       expect(huahun.isHuahun, isTrue);
       expect(huahun.category, YechaCategory.wannian);
-      expect(huahun.rewardDesc, '现金 ×5（无物品奖励）');
+      expect(huahun.rewardDesc, '现金 ×5');
       expect(huahun.priceKeys, ['huahun']);
       expect(huahun.estimate(yechaDefaultPrices), 2.5);
       expect(huahun.listName, '画魂');
@@ -408,6 +408,21 @@ void main() {
           'h13': 3,
         });
         expect(yechaHuahunComboMarkers([make('g', 'longgui_2')]), isEmpty);
+        final longRun = [
+          for (var i = 1; i <= 12; i++) make('r$i', 'wannian_huahun'),
+        ].reversed.toList();
+        expect(yechaHuahunComboMarkers(longRun), {
+          'r3': 3,
+          'r10': 10,
+          'r11': 11,
+          'r12': 12,
+        });
+        expect(yechaHuahunComboLabel(3), '三连击');
+        expect(yechaHuahunComboLabel(10), '十连击');
+        expect(yechaHuahunComboLabel(11), '十一连击');
+        expect(yechaHuahunComboLabel(12), '十二连击');
+        expect(yechaHuahunComboLabel(20), '二十连击');
+        expect(yechaHuahunComboLabel(21), '二十一连击');
       },
     );
 
@@ -580,6 +595,22 @@ void main() {
         expect(_textOf(tester, 'yecha-estimate-wannian_yeluocha'), '约 150w');
         expect(_textOf(tester, 'yecha-estimate-wannian_huahun'), '约 2.5w');
         expect(_textOf(tester, 'yecha-huahun-count'), '0 次');
+        expect(_textOf(tester, 'yecha-turtle3-count'), '0 次');
+        expect(_textOf(tester, 'yecha-turtle4-count'), '0 次');
+        expect(_textOf(tester, 'yecha-turtle5-count'), '0 次');
+        for (final entry in {
+          '三黄': 'yecha-turtle3-count',
+          '四黄': 'yecha-turtle4-count',
+          '五黄': 'yecha-turtle5-count',
+        }.entries) {
+          final labelRect = tester.getRect(find.text(entry.key));
+          final valueRect = tester.getRect(find.byKey(ValueKey(entry.value)));
+          expect(
+            (labelRect.center.dx - valueRect.center.dx).abs(),
+            lessThan(1.0),
+          );
+          expect(valueRect.top, greaterThan(labelRect.top));
+        }
         expect(
           find.byKey(const ValueKey('yecha-option-longgui_1')),
           findsNothing,
@@ -598,11 +629,22 @@ void main() {
           findsOneWidget,
         );
         expect(_textOf(tester, 'yecha-record-earnings-${entry.id}'), '225w');
-        expect(_textOf(tester, 'yecha-record-hint-${entry.id}'), '提示价 225w');
+        expect(
+          find.byKey(ValueKey('yecha-record-hint-${entry.id}')),
+          findsNothing,
+        );
         expect(
           _textOf(tester, 'yecha-record-time-${entry.id}'),
           matches(RegExp(r'^\d{2}:\d{2}$')),
         );
+        final earningsRect = tester.getRect(
+          find.byKey(ValueKey('yecha-record-earnings-${entry.id}')),
+        );
+        final timeRect = tester.getRect(
+          find.byKey(ValueKey('yecha-record-time-${entry.id}')),
+        );
+        expect((earningsRect.right - timeRect.right).abs(), lessThan(1.0));
+        expect(timeRect.top, greaterThan(earningsRect.top));
         expect(
           find.byKey(ValueKey('yecha-turtle-orbit-${entry.id}')),
           findsNothing,
@@ -664,6 +706,7 @@ void main() {
         final fiveEntry = ctrl.yechaStore.entriesFor(todayKey).first;
         expect(find.byKey(const ValueKey('yecha-god-banner')), findsOneWidget);
         expect(find.text('狗托五黄！'), findsOneWidget);
+        expect(find.text('成群金龟齐出海，这波奖励直接拉满！'), findsOneWidget);
         expect(
           find.byKey(ValueKey('yecha-turtle-orbit-${fiveEntry.id}')),
           findsOneWidget,
@@ -1068,15 +1111,91 @@ void main() {
       expect(find.text('还原'), findsOneWidget);
       expect(find.byKey(const ValueKey('yecha-price-button')), findsNothing);
       expect(_textOf(tester, 'yecha-estimate-wannian_youling'), '约 225w');
-      expect(_textOf(tester, 'yecha-huahun-count'), '画魂 0');
+      expect(_textOf(tester, 'yecha-huahun-count'), '画魂 0次');
+      expect(_textOf(tester, 'yecha-turtle3-count'), '三黄 0次');
+      expect(_textOf(tester, 'yecha-turtle4-count'), '四黄 0次');
+      expect(_textOf(tester, 'yecha-turtle5-count'), '五黄 0次');
+      expect(_textOf(tester, 'yecha-save-status'), '未保存');
+      final miniTotalRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-day-total')),
+      );
+      final miniCountRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-day-count')),
+      );
+      final miniTurtle3Rect = tester.getRect(
+        find.byKey(const ValueKey('yecha-turtle3-count')),
+      );
+      final miniTurtle4Rect = tester.getRect(
+        find.byKey(const ValueKey('yecha-turtle4-count')),
+      );
+      final miniTurtle5Rect = tester.getRect(
+        find.byKey(const ValueKey('yecha-turtle5-count')),
+      );
+      final miniHuahunRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-huahun-count')),
+      );
+      final miniSaveRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-save-status')),
+      );
+      final miniDateRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-mini-date-toggle')),
+      );
+      expect(miniCountRect.left, greaterThan(miniTotalRect.right));
+      expect(miniTurtle3Rect.left, greaterThan(miniCountRect.right));
+      expect(miniTurtle4Rect.left, greaterThan(miniTurtle3Rect.right));
+      expect(miniTurtle5Rect.left, greaterThan(miniTurtle4Rect.right));
+      expect(miniHuahunRect.left, greaterThan(miniTurtle5Rect.right));
+      expect(
+        (miniTurtle3Rect.center.dy - miniHuahunRect.center.dy).abs(),
+        lessThan(1.0),
+      );
+      expect(miniSaveRect.top, greaterThan(miniHuahunRect.bottom));
+      expect(miniDateRect.top, greaterThan(miniHuahunRect.bottom));
+      expect(miniDateRect.left, greaterThan(miniSaveRect.right));
+      expect(
+        (miniSaveRect.center.dy - miniDateRect.center.dy).abs(),
+        lessThan(1.0),
+      );
+      expect((miniDateRect.right - miniHuahunRect.right).abs(), lessThan(1.0));
+      Color miniColorOf(String key) =>
+          tester.widget<Text>(find.byKey(ValueKey(key))).style!.color!;
+      expect(miniColorOf('yecha-turtle3-count'), const Color(0xFF8A6420));
+      expect(miniColorOf('yecha-turtle4-count'), const Color(0xFFB07D16));
+      expect(miniColorOf('yecha-turtle5-count'), const Color(0xFFD4A017));
+      expect(miniColorOf('yecha-huahun-count'), T.green);
+      expect(find.byKey(ValueKey('yecha-date-$todayKey')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('yecha-date-picker-button')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('yecha-save-button')), findsNothing);
+      expect(
+        (tester.getCenter(find.byKey(const ValueKey('yecha-day-total'))).dy -
+                tester
+                    .getCenter(find.byKey(const ValueKey('yecha-day-count')))
+                    .dy)
+            .abs(),
+        lessThan(8.0),
+      );
 
       await _tapKey(tester, 'yecha-option-wannian_youling');
       expect(_textOf(tester, 'yecha-day-total'), '225');
       expect(_textOf(tester, 'yecha-day-count'), '1 条');
-      expect(_textOf(tester, 'yecha-huahun-count'), '画魂 0');
+      expect(_textOf(tester, 'yecha-huahun-count'), '画魂 0次');
       var latest = ctrl.yechaStore.entriesFor(todayKey).first;
       expect(find.byKey(ValueKey('yecha-record-${latest.id}')), findsOneWidget);
       expect(find.byKey(const ValueKey('yecha-hidden-banner')), findsOneWidget);
+      final miniEarningsRect = tester.getRect(
+        find.byKey(ValueKey('yecha-record-earnings-${latest.id}')),
+      );
+      final miniTimeRect = tester.getRect(
+        find.byKey(ValueKey('yecha-record-time-${latest.id}')),
+      );
+      expect(
+        (miniEarningsRect.right - miniTimeRect.right).abs(),
+        lessThan(1.0),
+      );
+      expect(miniTimeRect.top, greaterThan(miniEarningsRect.top));
 
       await _tapKey(tester, 'yecha-cat-longgui');
       expect(
@@ -1102,9 +1221,18 @@ void main() {
       await _tapKey(tester, 'yecha-edit-save');
       expect(_textOf(tester, 'yecha-day-total'), '525');
 
+      expect(find.byKey(const ValueKey('yecha-save-button')), findsNothing);
+      await _tapKey(tester, 'yecha-mini-date-toggle');
+      expect(find.byKey(ValueKey('yecha-date-$todayKey')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('yecha-date-picker-button')),
+        findsOneWidget,
+      );
       await _tapKey(tester, 'yecha-save-button');
       expect(ctrl.yechaStore.dayFor(todayKey)!.isSaved, isTrue);
       expect(_textOf(tester, 'yecha-save-status'), '已保存');
+      await _tapKey(tester, 'yecha-mini-date-toggle');
+      expect(find.byKey(ValueKey('yecha-date-$todayKey')), findsNothing);
 
       await _tapKey(tester, 'yecha-mini-toggle');
       expect(find.byKey(const ValueKey('yecha-mini-shell')), findsNothing);
@@ -1124,7 +1252,7 @@ void main() {
       await _flush(tester, ctrl);
     });
 
-    testWidgets('ships 8-frame gif sprites for longgui and youling', (
+    testWidgets('ships 8-frame gif sprites for longgui, youling and huahun', (
       tester,
     ) async {
       await tester.runAsync(() async {
@@ -1145,6 +1273,7 @@ void main() {
 
         expect(await probe('assets/yecha/longgui.gif'), (8, 176, 140));
         expect(await probe('assets/yecha/youling.gif'), (8, 145, 192));
+        expect(await probe('assets/yecha/huahun.gif'), (8, 160, 160));
       });
     });
 
@@ -1162,6 +1291,14 @@ void main() {
           'assets/yecha/youling.gif',
         );
         expect(
+          _spriteAsset(tester, 'yecha-option-sprite-wannian_huahun'),
+          'assets/yecha/huahun.gif',
+        );
+        expect(
+          _spriteHasTint(tester, 'yecha-option-sprite-wannian_huahun'),
+          isFalse,
+        );
+        expect(
           find.byKey(const ValueKey('yecha-option-sprite-wannian_yeluocha')),
           findsNothing,
         );
@@ -1176,6 +1313,44 @@ void main() {
           _spriteAsset(tester, 'yecha-record-sprite-${hiddenEntry.id}'),
           'assets/yecha/youling.gif',
         );
+
+        await _tapKey(tester, 'yecha-option-wannian_huahun');
+        var huahunEntry = ctrl.yechaStore.entriesFor(todayKey).first;
+        expect(
+          _spriteAsset(tester, 'yecha-record-sprite-${huahunEntry.id}'),
+          'assets/yecha/huahun.gif',
+        );
+        expect(
+          _spriteHasTint(tester, 'yecha-record-sprite-${huahunEntry.id}'),
+          isFalse,
+        );
+        await _tapKey(tester, 'yecha-option-wannian_huahun');
+        await _tapKey(tester, 'yecha-option-wannian_huahun');
+        huahunEntry = ctrl.yechaStore.entriesFor(todayKey).first;
+        expect(
+          find.byKey(const ValueKey('yecha-doomed-banner')),
+          findsOneWidget,
+        );
+        expect(
+          _spriteAsset(tester, 'yecha-doomed-sprite'),
+          'assets/yecha/huahun.gif',
+        );
+        await tester.pump(const Duration(milliseconds: 3400));
+        for (var i = 0; i < 7; i++) {
+          await _tapKey(tester, 'yecha-option-wannian_huahun');
+        }
+        huahunEntry = ctrl.yechaStore.entriesFor(todayKey).first;
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsOneWidget);
+        expect(
+          _spriteAsset(tester, 'yecha-ten-sprite'),
+          'assets/yecha/huahun.gif',
+        );
+        expect(
+          _spriteAsset(tester, 'yecha-record-sprite-${huahunEntry.id}'),
+          'assets/yecha/huahun.gif',
+        );
+        await tester.pump(const Duration(milliseconds: 3400));
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
 
         await _tapKey(tester, 'yecha-cat-longgui');
         for (final key in [
@@ -1285,6 +1460,11 @@ void main() {
           _spriteAsset(tester, 'yecha-record-sprite-${fiveEntry.id}'),
           'assets/yecha/longgui.gif',
         );
+        await _tapKey(tester, 'yecha-cat-wannian');
+        expect(
+          _spriteAsset(tester, 'yecha-option-sprite-wannian_huahun'),
+          'assets/yecha/huahun.gif',
+        );
         await _flush(tester, ctrl);
       },
     );
@@ -1329,8 +1509,8 @@ void main() {
           '2.5w',
         );
         expect(
-          _textOf(tester, 'yecha-record-hint-${entries.first.id}'),
-          '提示价 2.5w',
+          find.byKey(ValueKey('yecha-record-hint-${entries.first.id}')),
+          findsNothing,
         );
         expect(find.byKey(const ValueKey('yecha-doomed-banner')), findsNothing);
         expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
@@ -1367,6 +1547,30 @@ void main() {
           find.byKey(ValueKey('yecha-combo-${entries[1].id}')),
           findsNothing,
         );
+        final thirdRowRect = tester.getRect(
+          find.byKey(ValueKey('yecha-record-${third.id}')),
+        );
+        final comboRect = tester.getRect(
+          find.byKey(ValueKey('yecha-combo-${third.id}')),
+        );
+        expect(
+          (comboRect.center.dx - thirdRowRect.center.dx).abs(),
+          lessThan(4.0),
+        );
+        expect(
+          (comboRect.center.dy - thirdRowRect.center.dy).abs(),
+          lessThan(4.0),
+        );
+        final thirdDeleteRect = tester.getRect(
+          find.byKey(ValueKey('yecha-record-delete-${third.id}')),
+        );
+        final secondDeleteRect = tester.getRect(
+          find.byKey(ValueKey('yecha-record-delete-${entries[1].id}')),
+        );
+        expect(
+          (thirdDeleteRect.left - secondDeleteRect.left).abs(),
+          lessThan(0.5),
+        );
 
         await tester.pump(const Duration(milliseconds: 3400));
         expect(find.byKey(const ValueKey('yecha-doomed-banner')), findsNothing);
@@ -1392,7 +1596,10 @@ void main() {
         expect(_textOf(tester, 'yecha-huahun-count'), '4 次');
         expect(_textOf(tester, 'yecha-day-total'), '12');
         expect(_textOf(tester, 'yecha-record-earnings-${fourth.id}'), '3w');
-        expect(_textOf(tester, 'yecha-record-hint-${fourth.id}'), '提示价 3w');
+        expect(
+          find.byKey(ValueKey('yecha-record-hint-${fourth.id}')),
+          findsNothing,
+        );
         expect(find.byKey(const ValueKey('yecha-doomed-banner')), findsNothing);
         expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
         expect(find.byKey(ValueKey('yecha-combo-${third.id}')), findsOneWidget);
@@ -1422,12 +1629,80 @@ void main() {
           ),
           findsWidgets,
         );
+        expect(find.textContaining('无物品'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 3400));
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
+
+        await _tapKey(tester, 'yecha-option-wannian_huahun');
+        entries = ctrl.yechaStore.entriesFor(todayKey);
+        final eleventh = entries.first;
+        expect(entries.length, 11);
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsOneWidget);
+        expect(find.text('十一连画魂！'), findsOneWidget);
+        expect(find.text('十一连画魂，你是来给网易送温暖的吗？'), findsOneWidget);
+        expect(_textOf(tester, 'yecha-huahun-count'), '11 次');
+        expect(_textOf(tester, 'yecha-day-total'), '33');
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('yecha-combo-${eleventh.id}')),
+            matching: find.text('十一连击'),
+          ),
+          findsWidgets,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('yecha-combo-${tenth.id}')),
+            matching: find.text('十连击'),
+          ),
+          findsWidgets,
+        );
+        await tester.pump(const Duration(milliseconds: 3400));
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
+
+        await _tapKey(tester, 'yecha-option-wannian_huahun');
+        entries = ctrl.yechaStore.entriesFor(todayKey);
+        final twelfth = entries.first;
+        expect(entries.length, 12);
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsOneWidget);
+        expect(find.text('十二连画魂！'), findsOneWidget);
+        expect(find.text('十二连画魂，你是来给网易送温暖的吗？'), findsOneWidget);
+        expect(_textOf(tester, 'yecha-huahun-count'), '12 次');
+        expect(_textOf(tester, 'yecha-day-total'), '36');
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('yecha-combo-${twelfth.id}')),
+            matching: find.text('十二连击'),
+          ),
+          findsWidgets,
+        );
+        await tester.pump(const Duration(milliseconds: 3400));
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
+
+        for (var i = 0; i < 8; i++) {
+          await _tapKey(tester, 'yecha-option-wannian_huahun');
+        }
+        entries = ctrl.yechaStore.entriesFor(todayKey);
+        final twentieth = entries.first;
+        expect(entries.length, 20);
+        expect(find.byKey(const ValueKey('yecha-ten-banner')), findsOneWidget);
+        expect(find.text('二十连画魂！'), findsOneWidget);
+        expect(find.text('你已经无敌了，大A都没你能绿！'), findsOneWidget);
+        expect(find.textContaining('送温暖'), findsNothing);
+        expect(_textOf(tester, 'yecha-huahun-count'), '20 次');
+        expect(_textOf(tester, 'yecha-day-total'), '60');
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('yecha-combo-${twentieth.id}')),
+            matching: find.text('二十连击'),
+          ),
+          findsWidgets,
+        );
         await tester.pump(const Duration(milliseconds: 3400));
         expect(find.byKey(const ValueKey('yecha-ten-banner')), findsNothing);
 
         await tester.drag(
           find.byKey(const ValueKey('yecha-record-list')),
-          const Offset(0, -1200),
+          const Offset(0, -5000),
         );
         await tester.pump(const Duration(milliseconds: 320));
         expect(find.byKey(ValueKey('yecha-combo-${third.id}')), findsOneWidget);
@@ -1445,8 +1720,30 @@ void main() {
 
         await _tapKey(tester, 'yecha-mini-toggle');
         expect(find.byKey(const ValueKey('yecha-mini-shell')), findsOneWidget);
-        expect(_textOf(tester, 'yecha-huahun-count'), '画魂 10');
+        expect(_textOf(tester, 'yecha-huahun-count'), '画魂 20次');
+        expect(_textOf(tester, 'yecha-turtle3-count'), '三黄 0次');
+        expect(_textOf(tester, 'yecha-turtle4-count'), '四黄 0次');
+        expect(_textOf(tester, 'yecha-turtle5-count'), '五黄 0次');
         expect(_textOf(tester, 'yecha-estimate-wannian_huahun'), '约 3w');
+        await tester.drag(
+          find.byKey(const ValueKey('yecha-record-list')),
+          const Offset(0, 5000),
+        );
+        await tester.pump(const Duration(milliseconds: 320));
+        expect(
+          find.byKey(ValueKey('yecha-combo-${twentieth.id}')),
+          findsOneWidget,
+        );
+        final miniComboRect = tester.getRect(
+          find.byKey(ValueKey('yecha-combo-${twentieth.id}')),
+        );
+        final miniTwentiethRect = tester.getRect(
+          find.byKey(ValueKey('yecha-record-${twentieth.id}')),
+        );
+        expect(
+          (miniComboRect.center.dx - miniTwentiethRect.center.dx).abs(),
+          lessThan(4.0),
+        );
         await _flush(tester, ctrl);
       },
     );
