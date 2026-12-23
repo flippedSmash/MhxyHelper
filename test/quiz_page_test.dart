@@ -314,7 +314,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('梦幻答题器'), findsOneWidget);
-    expect(find.text('剪贴板历史'), findsOneWidget);
+    expect(find.text('剪贴板历史'), findsNothing);
+    expect(find.text('批量重命名'), findsNothing);
     expect(find.text('文本片段'), findsNothing);
 
     await tester.tap(find.text('梦幻答题器'));
@@ -326,7 +327,8 @@ void main() {
     await tester.tap(find.text('工具箱'));
     await tester.pump();
     expect(ctrl.view, isA<HomeView>());
-    expect(find.text('剪贴板历史'), findsOneWidget);
+    expect(find.text('梦幻答题器'), findsOneWidget);
+    expect(find.text('剪贴板历史'), findsNothing);
 
     await _teardown(tester, ctrl);
   });

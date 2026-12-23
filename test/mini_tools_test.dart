@@ -9,6 +9,7 @@ import 'package:mhxy_helper/core/guide_image_repository.dart';
 import 'package:mhxy_helper/core/jingmai_sim.dart';
 import 'package:mhxy_helper/core/storage.dart';
 import 'package:mhxy_helper/models/state.dart';
+import 'package:mhxy_helper/models/tools.dart';
 import 'package:mhxy_helper/state/app_controller.dart';
 import 'package:mhxy_helper/theme/tokens.dart';
 import 'package:mhxy_helper/widgets/chrome.dart';
@@ -76,10 +77,12 @@ void main() {
     final ctrl = AppController(storage: _MemStorage());
     await _pumpWindow(tester, ctrl);
 
-    for (final kind in ['wuse', 'xinghui', 'gem', 'jingmai', 'dungeon']) {
+    for (final kind in ['quiz', 'wuse', 'xinghui', 'gem', 'jingmai', 'dungeon', 'paohuan', 'yecha']) {
       expect(find.byKey(ValueKey('mini-tool-card-$kind')), findsOneWidget);
     }
-    expect(find.text('小工具合集'), findsOneWidget);
+    expect(find.text('全部工具'), findsOneWidget);
+    expect(find.text('小工具合集'), findsNothing);
+    expect(find.text('即将上线'), findsNothing);
 
     await _openMiniTool(tester, 'wuse');
     expect(find.text('五色灵尘成本计算器'), findsOneWidget);
@@ -419,6 +422,71 @@ void main() {
     expect(find.byKey(const ValueKey('guide-error')), findsNothing);
     expect(_textOf(tester, 'guide-count'), '共 5 条');
 
+    await _flush(tester, ctrl);
+  });
+
+  testWidgets('home tools merge into all tools with fixed recorder, 5-column grid and drag reorder', (tester) async {
+    final storage = _MemStorage();
+    var ctrl = AppController(storage: storage);
+    await _pumpWindow(tester, ctrl);
+
+    expect(find.byKey(const ValueKey('home-recorder-card')), findsOneWidget);
+    expect(find.text('全部工具'), findsOneWidget);
+    expect(find.text('小工具合集'), findsNothing);
+    expect(find.text('即将上线'), findsNothing);
+    expect(find.text('剪贴板历史'), findsNothing);
+    expect(find.text('批量重命名'), findsNothing);
+
+    const kinds = ['quiz', 'wuse', 'xinghui', 'gem', 'jingmai', 'dungeon', 'paohuan', 'yecha'];
+    final recorderTop = tester.getTopLeft(find.byKey(const ValueKey('home-recorder-card'))).dy;
+    final tops = <String, double>{};
+    for (final kind in kinds) {
+      final card = find.byKey(ValueKey('mini-tool-card-$kind'));
+      expect(card, findsOneWidget);
+      tops[kind] = tester.getTopLeft(card).dy;
+      expect(tops[kind]! > recorderTop, isTrue);
+    }
+    expect(tops['wuse'], tops['quiz']);
+    expect(tops['xinghui'], tops['quiz']);
+    expect(tops['gem'], tops['quiz']);
+    expect(tops['jingmai'], tops['quiz']);
+    expect(tops['dungeon'], greaterThan(tops['quiz']!));
+    expect(tops['paohuan'], tops['dungeon']);
+    expect(tops['yecha'], tops['dungeon']);
+
+    final wuse = find.byKey(const ValueKey('mini-tool-card-wuse'));
+    await tester.ensureVisible(wuse);
+    await tester.pump(const Duration(milliseconds: 150));
+    final gem = find.byKey(const ValueKey('mini-tool-card-gem'));
+    final start = tester.getCenter(wuse);
+    final end = tester.getCenter(gem);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 40));
+    for (var i = 1; i <= 8; i++) {
+      await gesture.moveTo(Offset.lerp(start, end, i / 8)!);
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    const expected = [
+      MiniToolKind.quiz,
+      MiniToolKind.xinghui,
+      MiniToolKind.gem,
+      MiniToolKind.wuse,
+      MiniToolKind.jingmai,
+      MiniToolKind.dungeon,
+      MiniToolKind.paohuan,
+      MiniToolKind.yecha,
+    ];
+    expect(ctrl.homeToolOrder, expected);
+
+    await _flush(tester, ctrl);
+    ctrl = AppController(storage: storage);
+    await _pumpWindow(tester, ctrl);
+    expect(ctrl.homeToolOrder, expected);
+    expect(find.byKey(const ValueKey('mini-tool-card-wuse')), findsOneWidget);
     await _flush(tester, ctrl);
   });
 }

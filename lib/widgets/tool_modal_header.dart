@@ -10,6 +10,7 @@ class ToolModalHeader extends StatelessWidget {
   final String title;
   final String sub;
   final VoidCallback onClose;
+  final List<Widget> actions;
 
   const ToolModalHeader({
     super.key,
@@ -17,6 +18,7 @@ class ToolModalHeader extends StatelessWidget {
     required this.title,
     required this.sub,
     required this.onClose,
+    this.actions = const [],
     this.iconBg = T.accentSoft,
     this.iconColor = T.accentDeep,
   });
@@ -47,6 +49,7 @@ class ToolModalHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
+          for (final action in actions) ...[action, const SizedBox(width: 8)],
           IconBtn(
             key: const ValueKey('tool-modal-close'),
             icon: Icons.close_rounded,

@@ -1,14 +1,18 @@
 import 'dart:io';
 
 class ScriptStorage {
-  File _file() {
+  static const _legacyKey = 'mhxyhelper.prototype.v1';
+
+  File _file(String key) {
     final String home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
-    return File('$home${Platform.pathSeparator}.mhxyhelper${Platform.pathSeparator}scripts.json');
+    final safeKey = key.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final fileName = key == _legacyKey || safeKey.isEmpty ? 'scripts.json' : '$safeKey.json';
+    return File('$home${Platform.pathSeparator}.mhxyhelper${Platform.pathSeparator}$fileName');
   }
 
   String? read(String key) {
     try {
-      final file = _file();
+      final file = _file(key);
       return file.existsSync() ? file.readAsStringSync() : null;
     } catch (_) {
       return null;
@@ -17,7 +21,7 @@ class ScriptStorage {
 
   void write(String key, String value) {
     try {
-      final file = _file();
+      final file = _file(key);
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(value);
     } catch (_) {

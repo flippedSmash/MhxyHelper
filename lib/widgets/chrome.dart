@@ -323,7 +323,12 @@ class _AppWindowState extends State<AppWindow> {
           if (modalWidget != null) Positioned.fill(child: modalWidget),
           if (tool != null)
             Positioned.fill(
-              child: ToolModal(key: ValueKey('tool-${tool.name}'), kind: tool),
+              child: ToolModal(
+                key: ValueKey('tool-${tool.name}'),
+                kind: tool,
+                paohuanStore: ctrl.paohuanStore,
+                yechaStore: ctrl.yechaStore,
+              ),
             ),
           if (review != null)
             Positioned.fill(

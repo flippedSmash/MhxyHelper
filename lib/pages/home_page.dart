@@ -9,72 +9,77 @@ import '../theme/tokens.dart';
 import '../widgets/bits.dart';
 import '../widgets/keycaps.dart';
 
-class _SoonTool {
-  final String name;
-  final String desc;
-  final IconData icon;
-  final Tone tone;
-  const _SoonTool(this.name, this.desc, this.icon, this.tone);
-}
-
-const _SoonTool _quizTool = _SoonTool(
-  '梦幻答题器',
-  '科举会试、教师节、元宵节题库，支持手动查题与窗口自动截屏答题。',
-  Icons.quiz_outlined,
-  Tone.accent,
-);
-
-const List<_SoonTool> _soonTools = [
-  _SoonTool('剪贴板历史', '搜索最近复制过的内容，重新置顶或固定常用条目。', Icons.assignment_outlined, Tone.amber),
-  _SoonTool('批量重命名', '按规则一次性整理文件命名，支持预览与撤销。', Icons.folder_copy_outlined, Tone.green),
-];
-
-class _MiniTool {
+class _HomeTool {
   final MiniToolKind kind;
   final String name;
   final String desc;
   final IconData icon;
   final Tone tone;
-  const _MiniTool(this.kind, this.name, this.desc, this.icon, this.tone);
+  const _HomeTool(this.kind, this.name, this.desc, this.icon, this.tone);
 }
 
-const List<_MiniTool> _miniTools = [
-  _MiniTool(
+const List<_HomeTool> _homeTools = [
+  _HomeTool(
+    MiniToolKind.quiz,
+    '梦幻答题器',
+    '科举会试、教师节、元宵节题库，支持手动查题与窗口自动截屏答题。',
+    Icons.quiz_outlined,
+    Tone.accent,
+  ),
+  _HomeTool(
     MiniToolKind.wuse,
     '五色灵尘',
     '输入单价、藏宝阁比例和体力价格，估算各级合成成本。',
     Icons.auto_awesome_outlined,
     Tone.amber,
   ),
-  _MiniTool(
+  _HomeTool(
     MiniToolKind.xinghui,
     '星辉石',
     '3 合 1 合成路线，自动汇总 1 级数量与体力成本。',
     Icons.diamond_outlined,
     Tone.blue,
   ),
-  _MiniTool(
+  _HomeTool(
     MiniToolKind.gem,
     '宝石',
     '2 合 1 合成，12 级以上额外材料一并计入成本。',
     Icons.hexagon_outlined,
     Tone.green,
   ),
-  _MiniTool(
+  _HomeTool(
     MiniToolKind.jingmai,
     '奇经八脉',
     '复刻官方经脉模拟器，搭配经脉并实时查看乾元丹消耗。',
     Icons.hub_outlined,
     Tone.accent,
   ),
-  _MiniTool(
+  _HomeTool(
     MiniToolKind.dungeon,
     '副本日常攻略',
     '按日常活动、副本、看戏、神器等分类整理，支持标题与首字母搜索。',
     Icons.menu_book_outlined,
     Tone.blue,
   ),
+  _HomeTool(
+    MiniToolKind.paohuan,
+    '跑环',
+    '任务链、宠环、铸魂记账，支持小窗模式。',
+    Icons.repeat_rounded,
+    Tone.green,
+  ),
+  _HomeTool(
+    MiniToolKind.yecha,
+    '五开夜叉记录册',
+    '五开记录梦魇夜叉奖励（收益 ×5），三黄至五黄特效、收益对比与周报月报，支持小窗模式。',
+    Icons.nights_stay_rounded,
+    Tone.amber,
+  ),
 ];
+
+_HomeTool _homeToolByKind(MiniToolKind kind) {
+  return _homeTools.firstWhere((tool) => tool.kind == kind);
+}
 
 const List<double> _waveBars = [22, 38, 52, 30, 66, 44, 74, 58, 34, 48, 80, 62, 40, 54, 28, 70, 46, 36];
 
@@ -88,6 +93,9 @@ class HomePage extends StatelessWidget {
     final shortcutCount = scripts.where((s) => s.shortcut != null).length;
     final recent = [...scripts]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final recentTwo = recent.take(2).toList();
+    final orderedTools = [
+      for (final kind in controller.homeToolOrder) _homeToolByKind(kind),
+    ];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(40, 30, 40, 34),
@@ -160,70 +168,32 @@ class HomePage extends StatelessWidget {
                 child: Row(
                   children: [
                     Text('全部工具', style: T.sans(size: 13, weight: FontWeight.w600, color: T.ink2)),
+                    const SizedBox(width: 10),
+                    Text('拖动卡片调整顺序', style: T.sans(size: 11, color: T.muted2)),
                     const SizedBox(width: 12),
                     Expanded(child: Container(height: 1, color: T.lineStrong)),
                     const SizedBox(width: 12),
-                    Text('04', style: T.mono(size: 12, weight: FontWeight.w600, color: T.muted2)),
+                    Text(
+                      pad2(_homeTools.length + 1),
+                      style: T.mono(size: 12, weight: FontWeight.w600, color: T.muted2),
+                    ),
                   ],
                 ),
               ),
-              _FeaturedCard(
-                scripts: scripts,
-                shortcutCount: shortcutCount,
-                recent: recentTwo,
-                onTap: controller.openRecorder,
+              KeyedSubtree(
+                key: const ValueKey('home-recorder-card'),
+                child: _FeaturedCard(
+                  scripts: scripts,
+                  shortcutCount: shortcutCount,
+                  recent: recentTwo,
+                  onTap: controller.openRecorder,
+                ),
               ),
               const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _ToolCard(
-                      tool: _quizTool,
-                      number: '02',
-                      live: true,
-                      onTap: controller.openQuiz,
-                    ),
-                  ),
-                  for (var i = 0; i < _soonTools.length; i++) ...[
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: _ToolCard(
-                        tool: _soonTools[i],
-                        number: '0${i + 3}',
-                        live: false,
-                        onTap: () => controller.comingSoon(_soonTools[i].name),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 24, bottom: 12),
-                child: Row(
-                  children: [
-                    Text('小工具合集', style: T.sans(size: 13, weight: FontWeight.w600, color: T.ink2)),
-                    const SizedBox(width: 12),
-                    Expanded(child: Container(height: 1, color: T.lineStrong)),
-                    const SizedBox(width: 12),
-                    Text('05', style: T.mono(size: 12, weight: FontWeight.w600, color: T.muted2)),
-                  ],
-                ),
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < _miniTools.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 12),
-                    Expanded(
-                      child: _MiniToolCard(
-                        key: ValueKey('mini-tool-card-${_miniTools[i].kind.name}'),
-                        tool: _miniTools[i],
-                        onTap: () => controller.openTool(_miniTools[i].kind),
-                      ),
-                    ),
-                  ],
-                ],
+              _ToolOrderGrid(
+                tools: orderedTools,
+                onOpen: controller.openTool,
+                onReorder: controller.reorderHomeTool,
               ),
             ],
           ),
@@ -233,38 +203,167 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class _MiniToolCard extends StatefulWidget {
-  final _MiniTool tool;
-  final VoidCallback onTap;
-  const _MiniToolCard({super.key, required this.tool, required this.onTap});
+class _ToolOrderGrid extends StatelessWidget {
+  static const double _gap = 12;
+  static const double _cardHeight = 150;
+  static const int _perRow = 5;
+  final List<_HomeTool> tools;
+  final ValueChanged<MiniToolKind> onOpen;
+  final void Function(MiniToolKind from, MiniToolKind to) onReorder;
+
+  const _ToolOrderGrid({
+    required this.tools,
+    required this.onOpen,
+    required this.onReorder,
+  });
 
   @override
-  State<_MiniToolCard> createState() => _MiniToolCardState();
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var start = 0; start < tools.length; start += _perRow) {
+      final cells = <Widget>[];
+      for (var col = 0; col < _perRow; col++) {
+        if (col > 0) cells.add(const SizedBox(width: _gap));
+        final index = start + col;
+        if (index < tools.length) {
+          final tool = tools[index];
+          cells.add(
+            Expanded(
+              child: _ToolDragSlot(
+                key: ValueKey('home-tool-slot-${tool.kind.name}'),
+                tool: tool,
+                height: _cardHeight,
+                onTap: () => onOpen(tool.kind),
+                onReorder: onReorder,
+              ),
+            ),
+          );
+        } else {
+          cells.add(const Expanded(child: SizedBox.shrink()));
+        }
+      }
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: _gap));
+      rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: cells));
+    }
+    return Column(children: rows);
+  }
 }
 
-class _MiniToolCardState extends State<_MiniToolCard> {
+class _ToolDragSlot extends StatelessWidget {
+  final _HomeTool tool;
+  final double height;
+  final VoidCallback onTap;
+  final void Function(MiniToolKind from, MiniToolKind to) onReorder;
+
+  const _ToolDragSlot({
+    super.key,
+    required this.tool,
+    required this.height,
+    required this.onTap,
+    required this.onReorder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return DragTarget<MiniToolKind>(
+          onWillAcceptWithDetails: (details) => details.data != tool.kind,
+          onAcceptWithDetails: (details) {
+            if (details.data != tool.kind) onReorder(details.data, tool.kind);
+          },
+          builder: (context, candidates, rejected) {
+            final hovering = candidates.isNotEmpty;
+            return Draggable<MiniToolKind>(
+              data: tool.kind,
+              feedback: Material(
+                color: Colors.transparent,
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: IgnorePointer(
+                    child: _HomeToolCard(
+                      tool: tool,
+                      highlighted: true,
+                      elevated: true,
+                      onTap: null,
+                    ),
+                  ),
+                ),
+              ),
+              childWhenDragging: Opacity(
+                opacity: 0.32,
+                child: SizedBox(
+                  height: height,
+                  child: _HomeToolCard(tool: tool, onTap: onTap),
+                ),
+              ),
+              child: SizedBox(
+                height: height,
+                child: _HomeToolCard(
+                  key: ValueKey('mini-tool-card-${tool.kind.name}'),
+                  tool: tool,
+                  highlighted: hovering,
+                  onTap: onTap,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _HomeToolCard extends StatefulWidget {
+  final _HomeTool tool;
+  final VoidCallback? onTap;
+  final bool highlighted;
+  final bool elevated;
+
+  const _HomeToolCard({
+    super.key,
+    required this.tool,
+    this.onTap,
+    this.highlighted = false,
+    this.elevated = false,
+  });
+
+  @override
+  State<_HomeToolCard> createState() => _HomeToolCardState();
+}
+
+class _HomeToolCardState extends State<_HomeToolCard> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final tool = widget.tool;
+    final highlighted = widget.highlighted;
+    final lifted = _hovered || highlighted;
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      cursor: widget.onTap == null ? SystemMouseCursors.grabbing : SystemMouseCursors.click,
+      onEnter: widget.onTap == null ? null : (_) => setState(() => _hovered = true),
+      onExit: widget.onTap == null ? null : (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOut,
-          transform: Matrix4.translationValues(0, _hovered ? -2 : 0, 0),
+          transform: Matrix4.translationValues(0, lifted && widget.onTap != null ? -2 : 0, 0),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
           decoration: BoxDecoration(
-            color: _hovered ? T.surface : Colors.white.withValues(alpha: 0.78),
+            color: highlighted
+                ? T.surface
+                : (_hovered ? T.surface : Colors.white.withValues(alpha: 0.78)),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _hovered ? T.lineStrong : T.line),
-            boxShadow: _hovered ? T.shadowMd : T.shadowSm,
+            border: Border.all(
+              color: highlighted ? T.accent : (_hovered ? T.lineStrong : T.line),
+              width: highlighted ? 1.4 : 1,
+            ),
+            boxShadow: widget.elevated || lifted ? T.shadowMd : T.shadowSm,
           ),
           child: Stack(
             children: [
@@ -277,6 +376,15 @@ class _MiniToolCardState extends State<_MiniToolCard> {
                       const SizedBox(width: 8),
                       const BadgeLive('可用'),
                       const Spacer(),
+                      Tooltip(
+                        message: '拖动调整顺序',
+                        child: Icon(
+                          Icons.drag_indicator_rounded,
+                          key: ValueKey('home-tool-drag-${tool.kind.name}'),
+                          size: 16,
+                          color: highlighted ? T.accent : T.muted2,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -305,7 +413,7 @@ class _MiniToolCardState extends State<_MiniToolCard> {
                 child: Icon(
                   Icons.north_east_rounded,
                   size: 15,
-                  color: _hovered ? T.accent : T.muted2,
+                  color: lifted ? T.accent : T.muted2,
                 ),
               ),
             ],
@@ -717,89 +825,3 @@ class _FeaturedCardState extends State<_FeaturedCard> {
   }
 }
 
-class _ToolCard extends StatefulWidget {
-  final _SoonTool tool;
-  final String number;
-  final bool live;
-  final VoidCallback onTap;
-  const _ToolCard({
-    required this.tool,
-    required this.number,
-    required this.live,
-    required this.onTap,
-  });
-
-  @override
-  State<_ToolCard> createState() => _ToolCardState();
-}
-
-class _ToolCardState extends State<_ToolCard> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final tool = widget.tool;
-    final live = widget.live;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          transform: Matrix4.translationValues(0, _hovered ? -2 : 0, 0),
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
-          decoration: BoxDecoration(
-            color: _hovered ? T.surface : Colors.white.withValues(alpha: live ? 0.82 : 0.62),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _hovered || live ? T.lineStrong : T.line),
-            boxShadow: _hovered ? T.shadowMd : (live ? T.shadowSm : null),
-          ),
-          child: Stack(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconBadge(icon: tool.icon, tone: tool.tone, size: 36, iconSize: 18, radius: 10),
-                      const SizedBox(width: 8),
-                      if (live) const BadgeLive('可用') else const BadgeSoft('即将上线', dim: true),
-                      const Spacer(),
-                      Text(
-                        widget.number,
-                        style: T.mono(size: 11, weight: FontWeight.w600, color: T.muted2, letterSpacing: 1.1),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    tool.name,
-                    style: T.sans(size: 15, weight: FontWeight.w700, letterSpacing: -0.15),
-                  ),
-                  const SizedBox(height: 5),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 22),
-                    child: Text(tool.desc, style: T.sans(size: 12.5, color: T.muted, height: 1.6)),
-                  ),
-                ],
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Icon(
-                  Icons.north_east_rounded,
-                  size: 15,
-                  color: live || _hovered ? T.accent : T.muted2,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

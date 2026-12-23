@@ -11,26 +11,37 @@ import '../core/file_export.dart';
 import '../core/dungeon_guide.dart';
 import '../core/guide_image_repository.dart';
 import '../core/native_playback.dart';
+import '../core/paohuan.dart';
 import '../core/storage.dart';
 import '../core/utils.dart';
+import '../core/yecha.dart';
 
 class AppController extends ChangeNotifier {
   AppController({
     ScriptStorage? storage,
     DungeonGuideRepository? guideRepository,
     GuideImageRepository? guideImageRepository,
+    PaohuanStore? paohuanStore,
+    YechaStore? yechaStore,
   })  : _storage = storage ?? ScriptStorage(),
         guideRepository = guideRepository ?? DungeonGuideRepository(),
         guideImageRepository = guideImageRepository ?? GuideImageRepository() {
     _scripts = _loadScripts();
+    this.paohuanStore = paohuanStore ?? PaohuanStore(_storage);
+    this.yechaStore = yechaStore ?? YechaStore(_storage);
+    _homeToolOrder = _loadHomeToolOrder();
   }
 
   static const String storageKey = 'mhxyhelper.prototype.v1';
+  static const String homeToolOrderKey = 'mhxyhelper.homeTools.v1';
 
   final ScriptStorage _storage;
   final DungeonGuideRepository guideRepository;
   final GuideImageRepository guideImageRepository;
+  late final PaohuanStore paohuanStore;
+  late final YechaStore yechaStore;
   late List<Script> _scripts;
+  late List<MiniToolKind> _homeToolOrder;
   AppView _view = const HomeView();
   ModalState? _modal;
   MiniToolKind? _tool;
@@ -47,6 +58,7 @@ class AppController extends ChangeNotifier {
   bool _disposed = false;
 
   List<Script> get scripts => _scripts;
+  List<MiniToolKind> get homeToolOrder => List.unmodifiable(_homeToolOrder);
   AppView get view => _view;
   ModalState? get modal => _modal;
   MiniToolKind? get activeTool => _tool;
@@ -90,6 +102,8 @@ class AppController extends ChangeNotifier {
   }
 
   String get statusHint {
+    if (_tool == MiniToolKind.paohuan) return '跑环记录只保存在本机 · 点格 +1，右键或「改」编辑';
+    if (_tool == MiniToolKind.yecha) return '夜叉记录保存在本机 · 五开收益 ×5 展示，支持小窗、周报与月报';
     final v = _view;
     if (v is ListPageView) return '快捷键在当前窗口聚焦时生效';
     if (v is RecordView) return '录制最长 10 秒，到时自动停止';
@@ -132,6 +146,48 @@ class AppController extends ChangeNotifier {
   }
 
   void _persist() => _writeScripts(_scripts);
+
+  List<MiniToolKind> _loadHomeToolOrder() {
+    final defaults = MiniToolKind.values;
+    final raw = _storage.read(homeToolOrderKey);
+    if (raw == null) return [...defaults];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [...defaults];
+      final order = <MiniToolKind>[];
+      for (final item in decoded) {
+        if (item is! String) continue;
+        for (final kind in defaults) {
+          if (kind.name == item && !order.contains(kind)) {
+            order.add(kind);
+            break;
+          }
+        }
+      }
+      for (final kind in defaults) {
+        if (!order.contains(kind)) order.add(kind);
+      }
+      return order;
+    } catch (_) {
+      return [...defaults];
+    }
+  }
+
+  void reorderHomeTool(MiniToolKind from, MiniToolKind to) {
+    final fromIndex = _homeToolOrder.indexOf(from);
+    final toIndex = _homeToolOrder.indexOf(to);
+    if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return;
+    final next = [..._homeToolOrder];
+    final moving = next.removeAt(fromIndex);
+    next.insert(toIndex, moving);
+    _homeToolOrder = next;
+    try {
+      _storage.write(homeToolOrderKey, jsonEncode(next.map((kind) => kind.name).toList()));
+    } catch (_) {
+      // Keep the new order in memory when persistence is unavailable.
+    }
+    _notify();
+  }
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -240,11 +296,13 @@ class AppController extends ChangeNotifier {
     _setView(EditorView(scriptId));
   }
 
-  void comingSoon(String toolName) {
-    pushToast('「$toolName」正在制作中，敬请期待', ToastTone.info);
-  }
-
   void openTool(MiniToolKind kind) {
+    if (kind == MiniToolKind.quiz) {
+      _modal = null;
+      _tool = null;
+      openQuiz();
+      return;
+    }
     if (kind == MiniToolKind.dungeon) {
       openGuide();
       return;

@@ -1,1 +1,1 @@
-enum MiniToolKind { wuse, xinghui, gem, jingmai, dungeon }
+enum MiniToolKind { quiz, wuse, xinghui, gem, jingmai, dungeon, paohuan, yecha }

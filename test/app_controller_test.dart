@@ -3,6 +3,7 @@ import 'package:mhxy_helper/core/storage.dart';
 import 'package:mhxy_helper/core/utils.dart';
 import 'package:mhxy_helper/models/script.dart';
 import 'package:mhxy_helper/models/state.dart';
+import 'package:mhxy_helper/models/tools.dart';
 import 'package:mhxy_helper/state/app_controller.dart';
 
 class _MemStorage extends ScriptStorage {
@@ -84,6 +85,35 @@ void main() {
       final ctrl = _make();
       ctrl.openEditor('nope');
       expect(ctrl.view, isA<HomeView>());
+    });
+
+    test('home tool order defaults, reorders, persists and recovers from bad storage', () {
+      final storage = _MemStorage();
+      final ctrl = _make(storage);
+      expect(ctrl.homeToolOrder, MiniToolKind.values);
+
+      ctrl.reorderHomeTool(MiniToolKind.wuse, MiniToolKind.gem);
+      const expected = [
+        MiniToolKind.quiz,
+        MiniToolKind.xinghui,
+        MiniToolKind.gem,
+        MiniToolKind.wuse,
+        MiniToolKind.jingmai,
+        MiniToolKind.dungeon,
+        MiniToolKind.paohuan,
+        MiniToolKind.yecha,
+      ];
+      expect(ctrl.homeToolOrder, expected);
+      final restored = _make(storage);
+      expect(restored.homeToolOrder, expected);
+
+      storage.write(AppController.homeToolOrderKey, '{oops');
+      expect(_make(storage).homeToolOrder, MiniToolKind.values);
+
+      storage.write(AppController.homeToolOrderKey, '["paohuan", "unknown", "paohuan"]');
+      final partial = _make(storage).homeToolOrder;
+      expect(partial.first, MiniToolKind.paohuan);
+      expect(partial.toSet().length, MiniToolKind.values.length);
     });
   });
 
