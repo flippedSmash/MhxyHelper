@@ -23,9 +23,9 @@ class AppController extends ChangeNotifier {
     GuideImageRepository? guideImageRepository,
     PaohuanStore? paohuanStore,
     YechaStore? yechaStore,
-  })  : _storage = storage ?? ScriptStorage(),
-        guideRepository = guideRepository ?? DungeonGuideRepository(),
-        guideImageRepository = guideImageRepository ?? GuideImageRepository() {
+  }) : _storage = storage ?? ScriptStorage(),
+       guideRepository = guideRepository ?? DungeonGuideRepository(),
+       guideImageRepository = guideImageRepository ?? GuideImageRepository() {
     _scripts = _loadScripts();
     this.paohuanStore = paohuanStore ?? PaohuanStore(_storage);
     this.yechaStore = yechaStore ?? YechaStore(_storage);
@@ -33,7 +33,17 @@ class AppController extends ChangeNotifier {
   }
 
   static const String storageKey = 'mhxyhelper.prototype.v1';
-  static const String homeToolOrderKey = 'mhxyhelper.homeTools.v1';
+  static const String homeToolOrderKey = 'mhxyhelper.homeTools.v2';
+  static const List<MiniToolKind> defaultHomeToolOrder = [
+    MiniToolKind.yecha,
+    MiniToolKind.quiz,
+    MiniToolKind.wuse,
+    MiniToolKind.xinghui,
+    MiniToolKind.gem,
+    MiniToolKind.jingmai,
+    MiniToolKind.dungeon,
+    MiniToolKind.paohuan,
+  ];
 
   final ScriptStorage _storage;
   final DungeonGuideRepository guideRepository;
@@ -103,14 +113,14 @@ class AppController extends ChangeNotifier {
 
   String get statusHint {
     if (_tool == MiniToolKind.paohuan) return '跑环记录只保存在本机 · 点格 +1，右键或「改」编辑';
-    if (_tool == MiniToolKind.yecha) return '夜叉记录保存在本机 · 五开收益 ×5 展示，支持小窗、周报与月报';
+    if (_tool == MiniToolKind.yecha) return '夜叉记录保存在本机 · 五开收益 ×5 展示，支持小窗、日报与周报';
     final v = _view;
     if (v is ListPageView) return '快捷键在当前窗口聚焦时生效';
     if (v is RecordView) return '录制最长 10 秒，到时自动停止';
     if (v is EditorView) return '间隔与步骤修改保存后生效';
     if (v is QuizView) return '题库来自梦幻西游官方题库 · 支持手动搜索与自动答题';
     if (v is GuideView) return '支持标题模糊搜索与拼音首字母搜索';
-    return '按已绑定的快捷键可直接执行脚本';
+    return '所有工具与数据仅保存在本机 · 拖动卡片可调整顺序';
   }
 
   /* ---------------------------------------------------------------- */
@@ -139,7 +149,10 @@ class AppController extends ChangeNotifier {
 
   void _writeScripts(List<Script> scripts) {
     try {
-      _storage.write(storageKey, jsonEncode(scripts.map((s) => s.toJson()).toList()));
+      _storage.write(
+        storageKey,
+        jsonEncode(scripts.map((s) => s.toJson()).toList()),
+      );
     } catch (_) {
       // Prototype keeps running in memory when persistence fails.
     }
@@ -148,7 +161,7 @@ class AppController extends ChangeNotifier {
   void _persist() => _writeScripts(_scripts);
 
   List<MiniToolKind> _loadHomeToolOrder() {
-    final defaults = MiniToolKind.values;
+    final defaults = defaultHomeToolOrder;
     final raw = _storage.read(homeToolOrderKey);
     if (raw == null) return [...defaults];
     try {
@@ -182,7 +195,10 @@ class AppController extends ChangeNotifier {
     next.insert(toIndex, moving);
     _homeToolOrder = next;
     try {
-      _storage.write(homeToolOrderKey, jsonEncode(next.map((kind) => kind.name).toList()));
+      _storage.write(
+        homeToolOrderKey,
+        jsonEncode(next.map((kind) => kind.name).toList()),
+      );
     } catch (_) {
       // Keep the new order in memory when persistence is unavailable.
     }
@@ -457,7 +473,9 @@ class AppController extends ChangeNotifier {
     _persist();
     _modal = null;
     pushToast(
-      shortcut == null ? '已清除「${current.name}」的快捷键' : '已为「${current.name}」设置快捷键 ${formatShortcut(shortcut)}',
+      shortcut == null
+          ? '已清除「${current.name}」的快捷键'
+          : '已为「${current.name}」设置快捷键 ${formatShortcut(shortcut)}',
       shortcut == null ? ToastTone.info : ToastTone.success,
     );
   }
@@ -506,7 +524,11 @@ class AppController extends ChangeNotifier {
       return;
     }
     final now = DateTime.now().millisecondsSinceEpoch;
-    final updated = _scripts[index].copyWith(name: name, steps: steps, updatedAt: now);
+    final updated = _scripts[index].copyWith(
+      name: name,
+      steps: steps,
+      updatedAt: now,
+    );
     _scripts[index] = updated;
     _persist();
     _highlight(scriptId);
@@ -558,6 +580,9 @@ class AppController extends ChangeNotifier {
     _highlight(script.id);
     _view = const ListPageView();
     saveScriptFile(script.fileName, scriptFileContent(script));
-    pushToast('已生成脚本「${script.name}」，本地文件 ${script.fileName}', ToastTone.success);
+    pushToast(
+      '已生成脚本「${script.name}」，本地文件 ${script.fileName}',
+      ToastTone.success,
+    );
   }
 }

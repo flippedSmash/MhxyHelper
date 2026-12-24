@@ -12,16 +12,38 @@ import '../widgets/keycaps.dart';
 class _HomeTool {
   final MiniToolKind kind;
   final String name;
+  final String short;
   final String desc;
   final IconData icon;
   final Tone tone;
-  const _HomeTool(this.kind, this.name, this.desc, this.icon, this.tone);
+  const _HomeTool(
+    this.kind,
+    this.name,
+    this.short,
+    this.desc,
+    this.icon,
+    this.tone,
+  );
 }
+
+// 鼠标键盘录制仍在其他分支开发，本分支先隐藏首页入口。
+const bool _showRecorderFeature = false;
+// 答题器在其他分支继续开发，本分支先隐藏首页入口。
+const bool _showQuizFeature = false;
 
 const List<_HomeTool> _homeTools = [
   _HomeTool(
+    MiniToolKind.yecha,
+    '五开夜叉记录册',
+    '五开收益与日报周报',
+    '五开记录梦魇夜叉奖励（收益 ×5），三黄至五黄特效、收益对比与日报周报，支持小窗模式。',
+    Icons.nights_stay_rounded,
+    Tone.amber,
+  ),
+  _HomeTool(
     MiniToolKind.quiz,
     '梦幻答题器',
+    '查题 · 自动答题',
     '科举会试、教师节、元宵节题库，支持手动查题与窗口自动截屏答题。',
     Icons.quiz_outlined,
     Tone.accent,
@@ -29,6 +51,7 @@ const List<_HomeTool> _homeTools = [
   _HomeTool(
     MiniToolKind.wuse,
     '五色灵尘',
+    '合成成本估算',
     '输入单价、藏宝阁比例和体力价格，估算各级合成成本。',
     Icons.auto_awesome_outlined,
     Tone.amber,
@@ -36,6 +59,7 @@ const List<_HomeTool> _homeTools = [
   _HomeTool(
     MiniToolKind.xinghui,
     '星辉石',
+    '3 合 1 合成路线',
     '3 合 1 合成路线，自动汇总 1 级数量与体力成本。',
     Icons.diamond_outlined,
     Tone.blue,
@@ -43,6 +67,7 @@ const List<_HomeTool> _homeTools = [
   _HomeTool(
     MiniToolKind.gem,
     '宝石',
+    '2 合 1 合成成本',
     '2 合 1 合成，12 级以上额外材料一并计入成本。',
     Icons.hexagon_outlined,
     Tone.green,
@@ -50,6 +75,7 @@ const List<_HomeTool> _homeTools = [
   _HomeTool(
     MiniToolKind.jingmai,
     '奇经八脉',
+    '经脉模拟与乾元丹',
     '复刻官方经脉模拟器，搭配经脉并实时查看乾元丹消耗。',
     Icons.hub_outlined,
     Tone.accent,
@@ -57,6 +83,7 @@ const List<_HomeTool> _homeTools = [
   _HomeTool(
     MiniToolKind.dungeon,
     '副本日常攻略',
+    '分类攻略 · 搜索',
     '按日常活动、副本、看戏、神器等分类整理，支持标题与首字母搜索。',
     Icons.menu_book_outlined,
     Tone.blue,
@@ -64,16 +91,10 @@ const List<_HomeTool> _homeTools = [
   _HomeTool(
     MiniToolKind.paohuan,
     '跑环',
+    '任务链与宠环记账',
     '任务链、宠环、铸魂记账，支持小窗模式。',
     Icons.repeat_rounded,
     Tone.green,
-  ),
-  _HomeTool(
-    MiniToolKind.yecha,
-    '五开夜叉记录册',
-    '五开记录梦魇夜叉奖励（收益 ×5），三黄至五黄特效、收益对比与周报月报，支持小窗模式。',
-    Icons.nights_stay_rounded,
-    Tone.amber,
   ),
 ];
 
@@ -81,7 +102,26 @@ _HomeTool _homeToolByKind(MiniToolKind kind) {
   return _homeTools.firstWhere((tool) => tool.kind == kind);
 }
 
-const List<double> _waveBars = [22, 38, 52, 30, 66, 44, 74, 58, 34, 48, 80, 62, 40, 54, 28, 70, 46, 36];
+const List<double> _waveBars = [
+  22,
+  38,
+  52,
+  30,
+  66,
+  44,
+  74,
+  58,
+  34,
+  48,
+  80,
+  62,
+  40,
+  54,
+  28,
+  70,
+  46,
+  36,
+];
 
 class HomePage extends StatelessWidget {
   final AppController controller;
@@ -91,10 +131,13 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scripts = controller.scripts;
     final shortcutCount = scripts.where((s) => s.shortcut != null).length;
-    final recent = [...scripts]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final recent = [...scripts]
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final recentTwo = recent.take(2).toList();
     final orderedTools = [
-      for (final kind in controller.homeToolOrder) _homeToolByKind(kind),
+      for (final kind in controller.homeToolOrder)
+        if (_showQuizFeature || kind != MiniToolKind.quiz)
+          _homeToolByKind(kind),
     ];
 
     return SingleChildScrollView(
@@ -107,7 +150,10 @@ class HomePage extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 10),
-                child: Align(alignment: Alignment.centerLeft, child: Eyebrow('本地工具箱 · LOCAL TOOLKIT')),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Eyebrow('本地工具箱 · LOCAL TOOLKIT'),
+                ),
               ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -130,7 +176,11 @@ class HomePage extends StatelessWidget {
                           constraints: const BoxConstraints(maxWidth: 540),
                           child: Text(
                             '选择一个工具开始。所有脚本与配置都保存在这台设备上，安静、离线、随取随用。',
-                            style: T.sans(size: 13.5, color: T.muted, height: 1.6),
+                            style: T.sans(
+                              size: 13.5,
+                              color: T.muted,
+                              height: 1.6,
+                            ),
                           ),
                         ),
                       ],
@@ -138,7 +188,10 @@ class HomePage extends StatelessWidget {
                   ),
                   const SizedBox(width: 24),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(12),
@@ -157,7 +210,10 @@ class HomePage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Text('脚本与设置只保存在本机', style: T.sans(size: 11.5, color: T.ink3)),
+                        Text(
+                          '脚本与设置只保存在本机',
+                          style: T.sans(size: 11.5, color: T.ink3),
+                        ),
                       ],
                     ),
                   ),
@@ -167,29 +223,42 @@ class HomePage extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 24, bottom: 12),
                 child: Row(
                   children: [
-                    Text('全部工具', style: T.sans(size: 13, weight: FontWeight.w600, color: T.ink2)),
+                    Text(
+                      '全部工具',
+                      style: T.sans(
+                        size: 13,
+                        weight: FontWeight.w600,
+                        color: T.ink2,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     Text('拖动卡片调整顺序', style: T.sans(size: 11, color: T.muted2)),
                     const SizedBox(width: 12),
                     Expanded(child: Container(height: 1, color: T.lineStrong)),
                     const SizedBox(width: 12),
                     Text(
-                      pad2(_homeTools.length + 1),
-                      style: T.mono(size: 12, weight: FontWeight.w600, color: T.muted2),
+                      pad2(orderedTools.length),
+                      style: T.mono(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: T.muted2,
+                      ),
                     ),
                   ],
                 ),
               ),
-              KeyedSubtree(
-                key: const ValueKey('home-recorder-card'),
-                child: _FeaturedCard(
-                  scripts: scripts,
-                  shortcutCount: shortcutCount,
-                  recent: recentTwo,
-                  onTap: controller.openRecorder,
+              if (_showRecorderFeature) ...[
+                KeyedSubtree(
+                  key: const ValueKey('home-recorder-card'),
+                  child: _FeaturedCard(
+                    scripts: scripts,
+                    shortcutCount: shortcutCount,
+                    recent: recentTwo,
+                    onTap: controller.openRecorder,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 14),
+              ],
               _ToolOrderGrid(
                 tools: orderedTools,
                 onOpen: controller.openTool,
@@ -204,9 +273,9 @@ class HomePage extends StatelessWidget {
 }
 
 class _ToolOrderGrid extends StatelessWidget {
-  static const double _gap = 12;
-  static const double _cardHeight = 150;
-  static const int _perRow = 5;
+  static const double _gap = 10;
+  static const double _cardHeight = 124;
+  static const int _perRow = 8;
   final List<_HomeTool> tools;
   final ValueChanged<MiniToolKind> onOpen;
   final void Function(MiniToolKind from, MiniToolKind to) onReorder;
@@ -243,7 +312,9 @@ class _ToolOrderGrid extends StatelessWidget {
         }
       }
       if (rows.isNotEmpty) rows.add(const SizedBox(height: _gap));
-      rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: cells));
+      rows.add(
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: cells),
+      );
     }
     return Column(children: rows);
   }
@@ -342,81 +413,106 @@ class _HomeToolCardState extends State<_HomeToolCard> {
     final tool = widget.tool;
     final highlighted = widget.highlighted;
     final lifted = _hovered || highlighted;
-    return MouseRegion(
-      cursor: widget.onTap == null ? SystemMouseCursors.grabbing : SystemMouseCursors.click,
-      onEnter: widget.onTap == null ? null : (_) => setState(() => _hovered = true),
-      onExit: widget.onTap == null ? null : (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          transform: Matrix4.translationValues(0, lifted && widget.onTap != null ? -2 : 0, 0),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-          decoration: BoxDecoration(
-            color: highlighted
-                ? T.surface
-                : (_hovered ? T.surface : Colors.white.withValues(alpha: 0.78)),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: highlighted ? T.accent : (_hovered ? T.lineStrong : T.line),
-              width: highlighted ? 1.4 : 1,
+    return Tooltip(
+      message: tool.desc,
+      waitDuration: const Duration(milliseconds: 450),
+      child: MouseRegion(
+        cursor: widget.onTap == null
+            ? SystemMouseCursors.grabbing
+            : SystemMouseCursors.click,
+        onEnter: widget.onTap == null
+            ? null
+            : (_) => setState(() => _hovered = true),
+        onExit: widget.onTap == null
+            ? null
+            : (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(
+              0,
+              lifted && widget.onTap != null ? -2 : 0,
+              0,
             ),
-            boxShadow: widget.elevated || lifted ? T.shadowMd : T.shadowSm,
-          ),
-          child: Stack(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconBadge(icon: tool.icon, tone: tool.tone, size: 36, iconSize: 18, radius: 10),
-                      const SizedBox(width: 8),
-                      const BadgeLive('可用'),
-                      const Spacer(),
-                      Tooltip(
-                        message: '拖动调整顺序',
-                        child: Icon(
-                          Icons.drag_indicator_rounded,
-                          key: ValueKey('home-tool-drag-${tool.kind.name}'),
-                          size: 16,
-                          color: highlighted ? T.accent : T.muted2,
+            padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
+            decoration: BoxDecoration(
+              color: highlighted
+                  ? T.surface
+                  : (_hovered
+                        ? T.surface
+                        : Colors.white.withValues(alpha: 0.78)),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: highlighted
+                    ? T.accent
+                    : (_hovered ? T.lineStrong : T.line),
+                width: highlighted ? 1.4 : 1,
+              ),
+              boxShadow: widget.elevated || lifted ? T.shadowMd : T.shadowSm,
+            ),
+            child: Stack(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconBadge(
+                          icon: tool.icon,
+                          tone: tool.tone,
+                          size: 32,
+                          iconSize: 16,
+                          radius: 9,
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    tool.name,
-                    style: T.sans(size: 14.5, weight: FontWeight.w700, letterSpacing: -0.15),
-                  ),
-                  const SizedBox(height: 5),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: SizedBox(
-                      height: 40,
-                      child: Text(
-                        tool.desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: T.sans(size: 12, color: T.muted, height: 1.5),
+                        const Spacer(),
+                        Tooltip(
+                          message: '拖动调整顺序',
+                          child: Icon(
+                            Icons.drag_indicator_rounded,
+                            key: ValueKey('home-tool-drag-${tool.kind.name}'),
+                            size: 15,
+                            color: highlighted ? T.accent : T.muted2,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 11),
+                    Text(
+                      tool.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.sans(
+                        size: 13.2,
+                        weight: FontWeight.w700,
+                        letterSpacing: -0.2,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Icon(
-                  Icons.north_east_rounded,
-                  size: 15,
-                  color: lifted ? T.accent : T.muted2,
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Text(
+                        tool.short,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.sans(size: 10.5, color: T.muted, height: 1.25),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Icon(
+                    Icons.north_east_rounded,
+                    size: 13,
+                    color: lifted ? T.accent : T.muted2,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -511,7 +607,11 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                   ],
                 ),
                 alignment: Alignment.center,
-                child: const Icon(Icons.ads_click_rounded, size: 22, color: T.bone),
+                child: const Icon(
+                  Icons.ads_click_rounded,
+                  size: 22,
+                  color: T.bone,
+                ),
               ),
               const SizedBox(width: 8),
               const BadgeLive('可用'),
@@ -520,14 +620,24 @@ class _FeaturedCardState extends State<_FeaturedCard> {
               const Spacer(),
               Text(
                 '01',
-                style: T.mono(size: 12, weight: FontWeight.w600, color: T.muted2, letterSpacing: 1.2),
+                style: T.mono(
+                  size: 12,
+                  weight: FontWeight.w600,
+                  color: T.muted2,
+                  letterSpacing: 1.2,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 18),
           Text(
             '鼠标键盘录制',
-            style: T.sans(size: 27, weight: FontWeight.w700, height: 1.2, letterSpacing: -0.54),
+            style: T.sans(
+              size: 27,
+              weight: FontWeight.w700,
+              height: 1.2,
+              letterSpacing: -0.54,
+            ),
           ),
           const SizedBox(height: 8),
           ConstrainedBox(
@@ -545,10 +655,28 @@ class _FeaturedCardState extends State<_FeaturedCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: _stat(pad2(scripts.length), null, '个录制脚本')),
-                Container(width: 1, color: T.line, margin: const EdgeInsets.only(left: 18)),
-                Expanded(child: Padding(padding: const EdgeInsets.only(left: 18), child: _stat(pad2(shortcutCount), null, '个已设快捷键'))),
-                Container(width: 1, color: T.line, margin: const EdgeInsets.only(left: 18)),
-                Expanded(child: Padding(padding: const EdgeInsets.only(left: 18), child: _stat('10', '秒', '单次录制上限'))),
+                Container(
+                  width: 1,
+                  color: T.line,
+                  margin: const EdgeInsets.only(left: 18),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 18),
+                    child: _stat(pad2(shortcutCount), null, '个已设快捷键'),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  color: T.line,
+                  margin: const EdgeInsets.only(left: 18),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 18),
+                    child: _stat('10', '秒', '单次录制上限'),
+                  ),
+                ),
               ],
             ),
           ),
@@ -567,14 +695,28 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('打开工具', style: T.sans(size: 13.5, weight: FontWeight.w600, color: T.bone)),
+                      Text(
+                        '打开工具',
+                        style: T.sans(
+                          size: 13.5,
+                          weight: FontWeight.w600,
+                          color: T.bone,
+                        ),
+                      ),
                       const SizedBox(width: 7),
-                      const Icon(Icons.north_east_rounded, size: 16, color: T.bone),
+                      const Icon(
+                        Icons.north_east_rounded,
+                        size: 16,
+                        color: T.bone,
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 14),
-                Text('录制列表 · 快捷键触发 · 脚本编辑', style: T.sans(size: 12, color: T.muted)),
+                Text(
+                  '录制列表 · 快捷键触发 · 脚本编辑',
+                  style: T.sans(size: 12, color: T.muted),
+                ),
               ],
             ),
           ),
@@ -592,12 +734,22 @@ class _FeaturedCardState extends State<_FeaturedCard> {
             children: [
               TextSpan(
                 text: value,
-                style: T.sans(size: 24, weight: FontWeight.w700, height: 1.1, letterSpacing: -0.48, tabular: true),
+                style: T.sans(
+                  size: 24,
+                  weight: FontWeight.w700,
+                  height: 1.1,
+                  letterSpacing: -0.48,
+                  tabular: true,
+                ),
               ),
               if (unit != null)
                 TextSpan(
                   text: ' $unit',
-                  style: T.sans(size: 12, weight: FontWeight.w600, color: T.muted),
+                  style: T.sans(
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: T.muted,
+                  ),
                 ),
             ],
           ),
@@ -652,7 +804,10 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                               color: T.accent,
                               shape: BoxShape.circle,
                               boxShadow: [
-                                BoxShadow(color: T.accent.withValues(alpha: 0.22), spreadRadius: 3),
+                                BoxShadow(
+                                  color: T.accent.withValues(alpha: 0.22),
+                                  spreadRadius: 3,
+                                ),
                               ],
                             ),
                           ),
@@ -671,7 +826,10 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                       const Spacer(),
                       Text(
                         '$total 个本地脚本',
-                        style: T.sans(size: 11.5, color: T.bone.withValues(alpha: 0.52)),
+                        style: T.sans(
+                          size: 11.5,
+                          color: T.bone.withValues(alpha: 0.52),
+                        ),
                       ),
                     ],
                   ),
@@ -680,22 +838,33 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                     child: recent.isEmpty
                         ? Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 26),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 26,
+                            ),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: T.bone.withValues(alpha: 0.18)),
+                              border: Border.all(
+                                color: T.bone.withValues(alpha: 0.18),
+                              ),
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
                                   '还没有录制脚本',
-                                  style: T.sans(size: 13, color: T.bone.withValues(alpha: 0.82)),
+                                  style: T.sans(
+                                    size: 13,
+                                    color: T.bone.withValues(alpha: 0.82),
+                                  ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   '点击卡片，开始第一次录制',
-                                  style: T.sans(size: 11.5, color: T.bone.withValues(alpha: 0.5)),
+                                  style: T.sans(
+                                    size: 11.5,
+                                    color: T.bone.withValues(alpha: 0.5),
+                                  ),
                                 ),
                               ],
                             ),
@@ -742,7 +911,10 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                     children: [
                       Text(
                         '录制上限 10 秒 · 自动停止',
-                        style: T.sans(size: 10.5, color: T.bone.withValues(alpha: 0.5)),
+                        style: T.sans(
+                          size: 10.5,
+                          color: T.bone.withValues(alpha: 0.5),
+                        ),
                       ),
                       const Spacer(),
                       Text(
@@ -794,12 +966,20 @@ class _FeaturedCardState extends State<_FeaturedCard> {
                   script.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: T.sans(size: 12.5, weight: FontWeight.w600, color: T.bone),
+                  style: T.sans(
+                    size: 12.5,
+                    weight: FontWeight.w600,
+                    color: T.bone,
+                  ),
                 ),
                 const SizedBox(height: 1),
                 Text(
                   '${formatSeconds(calcDuration(script.steps))} 秒 · ${script.steps.length} 步',
-                  style: T.sans(size: 11, color: T.bone.withValues(alpha: 0.52), tabular: true),
+                  style: T.sans(
+                    size: 11,
+                    color: T.bone.withValues(alpha: 0.52),
+                    tabular: true,
+                  ),
                 ),
               ],
             ),
@@ -824,4 +1004,3 @@ class _FeaturedCardState extends State<_FeaturedCard> {
     );
   }
 }
-

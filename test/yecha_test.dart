@@ -482,7 +482,7 @@ void main() {
       },
     );
 
-    test('weekly and monthly reports aggregate by calendar range', () {
+    test('daily and weekly reports aggregate by calendar range', () {
       final storage = _MemStorage();
       final store = YechaStore(storage);
       final youling = YechaCatalog.byKey('wannian_youling')!;
@@ -496,6 +496,29 @@ void main() {
       store.addEntry(dateKey: '2026-03-22', option: three, earnings: 22);
       store.addEntry(dateKey: '2026-03-23', option: youling, earnings: 45);
       store.addEntry(dateKey: '2026-02-28', option: five, earnings: 90);
+
+      final day = generateYechaReport(
+        store,
+        '2026-03-18',
+        period: YechaReportPeriod.day,
+      );
+      expect(day.title, '夜叉日报');
+      expect(day.rangeLabel, '2026年3月18日');
+      expect(day.startKey, '2026-03-18');
+      expect(day.endKey, '2026-03-18');
+      expect(day.totalEarnings, 70);
+      expect(day.entryCount, 2);
+      expect(day.activeDayCount, 1);
+      expect(day.wannianCount, 0);
+      expect(day.longguiCount, 2);
+      expect(day.hiddenCount, 0);
+      expect(day.turtle3Count, 0);
+      expect(day.turtle4Count, 1);
+      expect(day.turtle5Count, 1);
+      expect(day.averagePerEntry, 35);
+      expect(day.averagePerDay, 70);
+      expect(day.days.map((d) => d.dateKey), ['2026-03-18']);
+      expect(day.options.map((o) => o.option.key), ['longgui_5', 'longgui_4']);
 
       final week = generateYechaReport(
         store,
@@ -528,18 +551,15 @@ void main() {
         'longgui_4',
       ]);
 
-      final month = generateYechaReport(
+      final emptyDay = generateYechaReport(
         store,
-        '2026-03-18',
-        period: YechaReportPeriod.month,
+        '2026-05-01',
+        period: YechaReportPeriod.day,
       );
-      expect(month.title, '夜叉月报');
-      expect(month.rangeLabel, '2026年3月');
-      expect(month.totalEarnings, 187);
-      expect(month.entryCount, 5);
-      expect(month.activeDayCount, 4);
-      expect(month.wannianCount, 2);
-      expect(month.longguiCount, 3);
+      expect(emptyDay.isEmpty, isTrue);
+      expect(emptyDay.title, '夜叉日报');
+      expect(emptyDay.totalEarnings, 0);
+      expect(emptyDay.averagePerDay, 0);
 
       final empty = generateYechaReport(
         store,
@@ -874,80 +894,104 @@ void main() {
       },
     );
 
-    testWidgets('weekly and monthly report dialogs show aggregated stats', (
-      tester,
-    ) async {
-      final storage = _MemStorage();
-      final ctrl = AppController(storage: storage);
-      final todayKey = yechaTodayKey();
-      final base = yechaParseDateKey(todayKey)!;
-      final oldKey = yechaDateKey(base.subtract(const Duration(days: 45)));
-      ctrl.yechaStore.addEntry(
-        dateKey: todayKey,
-        option: YechaCatalog.byKey('wannian_youling')!,
-        earnings: 45,
-      );
-      ctrl.yechaStore.addEntry(
-        dateKey: todayKey,
-        option: YechaCatalog.byKey('longgui_5')!,
-        earnings: 60,
-      );
-      ctrl.yechaStore.addEntry(
-        dateKey: todayKey,
-        option: YechaCatalog.byKey('longgui_4')!,
-        earnings: 10,
-      );
-      ctrl.yechaStore.addEntry(
-        dateKey: oldKey,
-        option: YechaCatalog.byKey('longgui_5')!,
-        earnings: 90,
-      );
-      await _pumpWindow(tester, ctrl);
-      await _openYecha(tester);
+    testWidgets(
+      'daily and weekly report dialogs show aggregated stats and sprites',
+      (tester) async {
+        final storage = _MemStorage();
+        final ctrl = AppController(storage: storage);
+        final todayKey = yechaTodayKey();
+        final base = yechaParseDateKey(todayKey)!;
+        final oldKey = yechaDateKey(base.subtract(const Duration(days: 45)));
+        ctrl.yechaStore.addEntry(
+          dateKey: todayKey,
+          option: YechaCatalog.byKey('wannian_youling')!,
+          earnings: 45,
+        );
+        ctrl.yechaStore.addEntry(
+          dateKey: todayKey,
+          option: YechaCatalog.byKey('longgui_5')!,
+          earnings: 60,
+        );
+        ctrl.yechaStore.addEntry(
+          dateKey: todayKey,
+          option: YechaCatalog.byKey('longgui_4')!,
+          earnings: 10,
+        );
+        ctrl.yechaStore.addEntry(
+          dateKey: oldKey,
+          option: YechaCatalog.byKey('longgui_5')!,
+          earnings: 90,
+        );
+        await _pumpWindow(tester, ctrl);
+        await _openYecha(tester);
 
-      await _tapKey(tester, 'yecha-week-report-button');
-      expect(
-        find.byKey(const ValueKey('yecha-report-dialog-week')),
-        findsOneWidget,
-      );
-      expect(find.text('夜叉周报'), findsOneWidget);
-      expect(_textOf(tester, 'yecha-report-total'), '115w');
-      expect(_textOf(tester, 'yecha-report-entries'), '3 条');
-      expect(_textOf(tester, 'yecha-report-days'), '1 天');
-      expect(_textOf(tester, 'yecha-report-wannian'), '1 条');
-      expect(_textOf(tester, 'yecha-report-longgui'), '2 条');
-      expect(_textOf(tester, 'yecha-report-hidden'), '1 次');
-      expect(_textOf(tester, 'yecha-report-huahun'), '0 次');
-      expect(_textOf(tester, 'yecha-report-turtle3'), '0 次');
-      expect(_textOf(tester, 'yecha-report-turtle4'), '1 次');
-      expect(_textOf(tester, 'yecha-report-turtle5'), '1 次');
-      expect(
-        find.byKey(ValueKey('yecha-report-day-$todayKey')),
-        findsOneWidget,
-      );
-      expect(find.byKey(ValueKey('yecha-report-day-$oldKey')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('yecha-report-option-longgui_5')),
-        findsOneWidget,
-      );
-      await _tapKey(tester, 'yecha-report-close');
-      expect(
-        find.byKey(const ValueKey('yecha-report-dialog-week')),
-        findsNothing,
-      );
+        expect(
+          find.byKey(const ValueKey('yecha-month-report-button')),
+          findsNothing,
+        );
+        await _tapKey(tester, 'yecha-day-report-button');
+        expect(
+          find.byKey(const ValueKey('yecha-report-dialog-day')),
+          findsOneWidget,
+        );
+        expect(find.text('夜叉日报'), findsOneWidget);
+        expect(
+          find.text('${base.year}年${base.month}月${base.day}日'),
+          findsOneWidget,
+        );
+        expect(_textOf(tester, 'yecha-report-total'), '115w');
+        expect(_textOf(tester, 'yecha-report-entries'), '3 条');
+        expect(_textOf(tester, 'yecha-report-days'), '1 天');
+        expect(_textOf(tester, 'yecha-report-wannian'), '1 条');
+        expect(_textOf(tester, 'yecha-report-longgui'), '2 条');
+        expect(_textOf(tester, 'yecha-report-hidden'), '1 次');
+        expect(_textOf(tester, 'yecha-report-huahun'), '0 次');
+        expect(_textOf(tester, 'yecha-report-turtle3'), '0 次');
+        expect(_textOf(tester, 'yecha-report-turtle4'), '1 次');
+        expect(_textOf(tester, 'yecha-report-turtle5'), '1 次');
+        expect(
+          find.byKey(const ValueKey('yecha-report-sprite-longgui')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('yecha-report-sprite-huahun')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('yecha-report-sprite-youling')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('yecha-report-option-longgui_5')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('yecha-report-day-$todayKey')),
+          findsNothing,
+        );
+        await _tapKey(tester, 'yecha-report-close');
+        expect(
+          find.byKey(const ValueKey('yecha-report-dialog-day')),
+          findsNothing,
+        );
 
-      await _tapKey(tester, 'yecha-month-report-button');
-      expect(
-        find.byKey(const ValueKey('yecha-report-dialog-month')),
-        findsOneWidget,
-      );
-      expect(find.text('夜叉月报'), findsOneWidget);
-      expect(find.text('${base.year}年${base.month}月'), findsOneWidget);
-      expect(_textOf(tester, 'yecha-report-total'), '115w');
-      expect(_textOf(tester, 'yecha-report-entries'), '3 条');
-      await _tapKey(tester, 'yecha-report-close');
-      await _flush(tester, ctrl);
-    });
+        await _tapKey(tester, 'yecha-week-report-button');
+        expect(
+          find.byKey(const ValueKey('yecha-report-dialog-week')),
+          findsOneWidget,
+        );
+        expect(find.text('夜叉周报'), findsOneWidget);
+        expect(_textOf(tester, 'yecha-report-total'), '115w');
+        expect(_textOf(tester, 'yecha-report-entries'), '3 条');
+        expect(
+          find.byKey(ValueKey('yecha-report-day-$todayKey')),
+          findsOneWidget,
+        );
+        expect(find.byKey(ValueKey('yecha-report-day-$oldKey')), findsNothing);
+        await _tapKey(tester, 'yecha-report-close');
+        await _flush(tester, ctrl);
+      },
+    );
 
     testWidgets('empty report and empty save show helpful states', (
       tester,
@@ -965,9 +1009,13 @@ void main() {
       expect(find.byKey(const ValueKey('yecha-notice')), findsOneWidget);
       expect(find.text('还没有记录，先点左侧奖励添加到列表'), findsOneWidget);
 
-      await _tapKey(tester, 'yecha-week-report-button');
+      await _tapKey(tester, 'yecha-day-report-button');
       expect(find.byKey(const ValueKey('yecha-report-empty')), findsOneWidget);
       expect(find.text('该周期还没有夜叉记录，先去左侧添加奖励吧。'), findsOneWidget);
+      await _tapKey(tester, 'yecha-report-close');
+
+      await _tapKey(tester, 'yecha-week-report-button');
+      expect(find.byKey(const ValueKey('yecha-report-empty')), findsOneWidget);
       await _tapKey(tester, 'yecha-report-close');
 
       await _tapKey(tester, 'yecha-price-button');

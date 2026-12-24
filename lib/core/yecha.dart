@@ -843,7 +843,7 @@ String yechaRetainMessage(YechaComparison comparison) {
   return '${comparison.dayWord}收益比${comparison.previousWord}少了 $pct%，别灰心，手气只是暂时打盹。下一只五黄说不定就在下一场，再刷一会吧！';
 }
 
-enum YechaReportPeriod { week, month }
+enum YechaReportPeriod { day, week }
 
 class YechaReportOptionStat {
   final YechaRewardOption option;
@@ -923,14 +923,15 @@ YechaReport generateYechaReport(
   required YechaReportPeriod period,
 }) {
   final base = yechaParseDateKey(dateKey) ?? DateTime.now();
-  late final DateTime start;
-  late final DateTime end;
-  if (period == YechaReportPeriod.week) {
-    start = DateTime(base.year, base.month, base.day - (base.weekday - 1));
-    end = DateTime(start.year, start.month, start.day + 6);
-  } else {
-    start = DateTime(base.year, base.month, 1);
-    end = DateTime(base.year, base.month + 1, 0);
+  final DateTime start;
+  final DateTime end;
+  switch (period) {
+    case YechaReportPeriod.day:
+      start = DateTime(base.year, base.month, base.day);
+      end = start;
+    case YechaReportPeriod.week:
+      start = DateTime(base.year, base.month, base.day - (base.weekday - 1));
+      end = DateTime(start.year, start.month, start.day + 6);
   }
   final startKey = yechaDateKey(start);
   final endKey = yechaDateKey(end);
@@ -996,10 +997,16 @@ YechaReport generateYechaReport(
   });
   dayStats.sort((a, b) => a.dateKey.compareTo(b.dateKey));
 
-  final title = period == YechaReportPeriod.week ? '夜叉周报' : '夜叉月报';
-  final rangeLabel = period == YechaReportPeriod.week
-      ? '${yechaShortDate(startKey)} ~ ${yechaShortDate(endKey)}'
-      : '${start.year}年${start.month}月';
+  final String title;
+  final String rangeLabel;
+  switch (period) {
+    case YechaReportPeriod.day:
+      title = '夜叉日报';
+      rangeLabel = '${start.year}年${start.month}月${start.day}日';
+    case YechaReportPeriod.week:
+      title = '夜叉周报';
+      rangeLabel = '${yechaShortDate(startKey)} ~ ${yechaShortDate(endKey)}';
+  }
 
   return YechaReport(
     period: period,

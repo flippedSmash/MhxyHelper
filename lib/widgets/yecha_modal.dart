@@ -877,7 +877,7 @@ class _YechaModalState extends State<YechaModal> {
             title: mini ? '五开夜叉小窗' : '五开夜叉记录册',
             sub: mini
                 ? '五开 ×5 · 记录自动保存在本机'
-                : '五开记录梦魇夜叉奖励（奖励按 ×5 展示），支持保存、收益对比与周报月报。',
+                : '五开记录梦魇夜叉奖励（奖励按 ×5 展示），支持保存、收益对比与日报周报。',
             onClose: _closeTool,
             actions: [miniToggle],
           ),
@@ -1017,6 +1017,17 @@ class _YechaModalState extends State<YechaModal> {
             ),
             const SizedBox(width: 6),
             AppButton(
+              key: const ValueKey('yecha-day-report-button'),
+              label: '日报',
+              variant: BtnVariant.secondary,
+              height: 32,
+              fontSize: 11.5,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              onPressed: () =>
+                  setState(() => _reportPeriod = YechaReportPeriod.day),
+            ),
+            const SizedBox(width: 6),
+            AppButton(
               key: const ValueKey('yecha-week-report-button'),
               label: '周报',
               variant: BtnVariant.secondary,
@@ -1025,17 +1036,6 @@ class _YechaModalState extends State<YechaModal> {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               onPressed: () =>
                   setState(() => _reportPeriod = YechaReportPeriod.week),
-            ),
-            const SizedBox(width: 6),
-            AppButton(
-              key: const ValueKey('yecha-month-report-button'),
-              label: '月报',
-              variant: BtnVariant.secondary,
-              height: 32,
-              fontSize: 11.5,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              onPressed: () =>
-                  setState(() => _reportPeriod = YechaReportPeriod.month),
             ),
             const SizedBox(width: 6),
             AppButton(
@@ -3130,323 +3130,951 @@ class _YechaReportDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDay = report.period == YechaReportPeriod.day;
+    final maxDay = report.days.fold<double>(
+      0,
+      (max, day) => math.max(max, day.earnings),
+    );
     return ModalCard(
-      width: 660,
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+      width: 760,
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
       onClose: onClose,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildHero(isDay),
+          const SizedBox(height: 12),
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: T.amberSoft,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.summarize_outlined,
-                  size: 17,
-                  color: T.amber,
+              Expanded(
+                child: _ReportStatTile(
+                  label: '总收益',
+                  value: '${formatYechaAmount(report.totalEarnings)}w',
+                  valueKey: const ValueKey('yecha-report-total'),
+                  icon: Icons.savings_outlined,
+                  iconBg: T.amberSoft,
+                  iconColor: T.amber,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      report.title,
-                      style: T.sans(size: 17, weight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      report.rangeLabel,
-                      key: const ValueKey('yecha-report-range'),
-                      style: T.sans(size: 11.5, color: T.muted),
-                    ),
-                  ],
+                child: _ReportStatTile(
+                  label: '记录条数',
+                  value: '${report.entryCount} 条',
+                  valueKey: const ValueKey('yecha-report-entries'),
+                  icon: Icons.receipt_long_outlined,
+                  iconBg: T.accentSoft,
+                  iconColor: T.accentDeep,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ReportStatTile(
+                  label: '活跃天数',
+                  value: '${report.activeDayCount} 天',
+                  valueKey: const ValueKey('yecha-report-days'),
+                  icon: Icons.event_available_rounded,
+                  iconBg: T.blueSoft,
+                  iconColor: T.blue,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ReportStatTile(
+                  label: '平均每条',
+                  value: '${formatYechaAmount(report.averagePerEntry)}w',
+                  icon: Icons.functions_rounded,
+                  iconBg: T.greenSoft,
+                  iconColor: T.green,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: T.surfaceSoft,
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: T.line),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _ReportStat(
-                    label: '总收益',
-                    value: '${formatYechaAmount(report.totalEarnings)}w',
-                    valueKey: const ValueKey('yecha-report-total'),
-                  ),
-                ),
-                Expanded(
-                  child: _ReportStat(
-                    label: '记录条数',
-                    value: '${report.entryCount} 条',
-                    valueKey: const ValueKey('yecha-report-entries'),
-                  ),
-                ),
-                Expanded(
-                  child: _ReportStat(
-                    label: '活跃天数',
-                    value: '${report.activeDayCount} 天',
-                    valueKey: const ValueKey('yecha-report-days'),
-                  ),
-                ),
-                Expanded(
-                  child: _ReportStat(
-                    label: '平均每条',
-                    value: '${formatYechaAmount(report.averagePerEntry)}w',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _ReportCard(
-                  title: '奖励类型',
-                  rows: [
-                    _ReportRow(
-                      label: '万年变异',
-                      value: '${report.wannianCount} 条',
-                      valueKey: const ValueKey('yecha-report-wannian'),
-                    ),
-                    _ReportRow(
-                      label: '携宝龙龟',
-                      value: '${report.longguiCount} 条',
-                      valueKey: const ValueKey('yecha-report-longgui'),
-                    ),
-                    _ReportRow(
-                      label: '隐藏款（变异幽灵）',
-                      value: '${report.hiddenCount} 次',
-                      valueKey: const ValueKey('yecha-report-hidden'),
-                    ),
-                    _ReportRow(
-                      label: '画魂',
-                      value: '${report.huahunCount} 次',
-                      valueKey: const ValueKey('yecha-report-huahun'),
-                    ),
-                  ],
+                child: _ReportSpiritCard(
+                  label: '万年变异',
+                  value: '${report.wannianCount} 条',
+                  valueKey: const ValueKey('yecha-report-wannian'),
+                  background: T.accentSoft.withValues(alpha: 0.7),
+                  border: T.accent.withValues(alpha: 0.18),
+                  accent: T.accentDeep,
+                  visual: const Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 21,
+                    color: T.accentDeep,
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: _ReportCard(
-                  title: '高光时刻',
-                  rows: [
-                    _ReportRow(
-                      label: '三黄',
-                      value: '${report.turtle3Count} 次',
-                      valueKey: const ValueKey('yecha-report-turtle3'),
-                    ),
-                    _ReportRow(
-                      label: '四黄',
-                      value: '${report.turtle4Count} 次',
-                      valueKey: const ValueKey('yecha-report-turtle4'),
-                    ),
-                    _ReportRow(
-                      label: '五黄',
-                      value: '${report.turtle5Count} 次',
-                      valueKey: const ValueKey('yecha-report-turtle5'),
-                    ),
-                  ],
+                child: _ReportSpiritCard(
+                  label: '携宝龙龟',
+                  value: '${report.longguiCount} 条',
+                  valueKey: const ValueKey('yecha-report-longgui'),
+                  background: T.amberSoft.withValues(alpha: 0.85),
+                  border: const Color(0xFFE6CF96),
+                  accent: T.amber,
+                  visual: const _YechaSprite(
+                    asset: _YechaSprite.longgui,
+                    height: 40,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ReportSpiritCard(
+                  label: '变异幽灵',
+                  value: '${report.hiddenCount} 次',
+                  valueKey: const ValueKey('yecha-report-hidden'),
+                  background: const Color(0xFFFFF5F1),
+                  border: T.accent.withValues(alpha: 0.22),
+                  accent: T.accentDeep,
+                  visual: const _YechaSprite(
+                    asset: _YechaSprite.youling,
+                    height: 40,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ReportSpiritCard(
+                  label: '画魂',
+                  value: '${report.huahunCount} 次',
+                  valueKey: const ValueKey('yecha-report-huahun'),
+                  background: T.greenSoft.withValues(alpha: 0.78),
+                  border: T.green.withValues(alpha: 0.24),
+                  accent: T.green,
+                  visual: const _YechaSprite(
+                    asset: _YechaSprite.huahun,
+                    height: 40,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _reportSectionTitle('高光时刻', Icons.emoji_events_outlined, T.amber),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: _ReportTierCard(
+                  label: '三黄',
+                  value: '${report.turtle3Count} 次',
+                  valueKey: const ValueKey('yecha-report-turtle3'),
+                  colors: const [Color(0xFFFBF1D6), Color(0xFFF4E2B0)],
+                  border: const Color(0xFFE4C875),
+                  foreground: const Color(0xFF7A5515),
+                  icon: Icons.workspace_premium_rounded,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ReportTierCard(
+                  label: '四黄',
+                  value: '${report.turtle4Count} 次',
+                  valueKey: const ValueKey('yecha-report-turtle4'),
+                  colors: const [Color(0xFFF4DE9E), Color(0xFFE0B95A)],
+                  border: const Color(0xFFD4A73C),
+                  foreground: const Color(0xFF5F3E07),
+                  icon: Icons.military_tech_rounded,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ReportTierCard(
+                  label: '五黄',
+                  value: '${report.turtle5Count} 次',
+                  valueKey: const ValueKey('yecha-report-turtle5'),
+                  colors: const [Color(0xFFE7C15A), Color(0xFFC68F1C)],
+                  border: const Color(0xFFFFE29A),
+                  foreground: const Color(0xFF442B04),
+                  icon: Icons.emoji_events_rounded,
+                  glow: const Color(0xFFC9921E),
                 ),
               ),
             ],
           ),
           if (report.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 14, bottom: 4),
-              child: Center(
-                child: Text(
-                  '该周期还没有夜叉记录，先去左侧添加奖励吧。',
-                  key: const ValueKey('yecha-report-empty'),
-                  style: T.sans(size: 12, color: T.muted),
+              padding: const EdgeInsets.only(top: 14, bottom: 2),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: T.surfaceSoft,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: T.line),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const _YechaSprite(asset: _YechaSprite.huahun, height: 32),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '该周期还没有夜叉记录，先去左侧添加奖励吧。',
+                        key: const ValueKey('yecha-report-empty'),
+                        style: T.sans(size: 12, color: T.muted),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             )
           else ...[
-            const SizedBox(height: 12),
-            Text(
-              '奖励明细',
-              style: T.sans(size: 12, weight: FontWeight.w700, color: T.ink2),
+            const SizedBox(height: 14),
+            _reportSectionTitle(
+              isDay ? '今日战利品' : '战利品明细',
+              Icons.card_giftcard_rounded,
+              T.accent,
             ),
-            const SizedBox(height: 5),
-            for (final stat in report.options)
-              Padding(
-                key: ValueKey('yecha-report-option-${stat.option.key}'),
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${stat.option.listName} ×${stat.count}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: T.sans(size: 11.5, color: T.ink3),
+            const SizedBox(height: 7),
+            if (report.options.isEmpty)
+              Text('暂无奖励明细', style: T.sans(size: 11.5, color: T.muted))
+            else
+              for (var i = 0; i < report.options.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(child: _ReportLootRow(stat: report.options[i])),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: i + 1 < report.options.length
+                            ? _ReportLootRow(stat: report.options[i + 1])
+                            : const SizedBox.shrink(),
                       ),
-                    ),
-                    Text(
-                      '${formatYechaAmount(stat.earnings)}w',
-                      style: T.mono(
-                        size: 11.5,
-                        weight: FontWeight.w600,
-                        color: T.ink2,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            const SizedBox(height: 10),
-            Text(
-              '每日收益',
-              style: T.sans(size: 12, weight: FontWeight.w700, color: T.ink2),
-            ),
-            const SizedBox(height: 5),
-            for (final stat in report.days)
-              Padding(
-                key: ValueKey('yecha-report-day-${stat.dateKey}'),
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${yechaShortDate(stat.dateKey)} · ${stat.count} 条',
-                        style: T.sans(size: 11.5, color: T.ink3),
-                      ),
-                    ),
-                    Text(
-                      '${formatYechaAmount(stat.earnings)}w',
-                      style: T.mono(
-                        size: 11.5,
-                        weight: FontWeight.w600,
-                        color: T.ink2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            if (!isDay && report.days.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _reportSectionTitle('每日收益', Icons.show_chart_rounded, T.blue),
+              const SizedBox(height: 5),
+              for (final stat in report.days)
+                _ReportDayRow(stat: stat, maxEarnings: maxDay),
+            ],
           ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: AppButton(
-              key: const ValueKey('yecha-report-close'),
-              label: '关闭',
-              variant: BtnVariant.ink,
-              height: 34,
-              onPressed: onClose,
-            ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Icon(Icons.lock_outline_rounded, size: 12, color: T.muted2),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  '奖励按五开 ×5 展示 · 记录仅保存在本机',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.sans(size: 10.5, color: T.muted2),
+                ),
+              ),
+              const SizedBox(width: 12),
+              AppButton(
+                key: const ValueKey('yecha-report-close'),
+                label: '关闭',
+                variant: BtnVariant.ink,
+                height: 34,
+                onPressed: onClose,
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+
+  Widget _buildHero(bool isDay) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: SizedBox(
+        height: 176,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF121826), Color(0xFF1E2D44), Color(0xFF3A3021)],
+              stops: [0, 0.58, 1],
+            ),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const CustomPaint(painter: _YechaReportHeroPainter()),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 14, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: const Color(0x22FFD76A),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: const Color(0x44FFD76A),
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.nights_stay_rounded,
+                                  size: 15,
+                                  color: Color(0xFFFFD76A),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                report.title,
+                                style: T.sans(
+                                  size: 19,
+                                  weight: FontWeight.w800,
+                                  color: T.bone,
+                                  height: 1.2,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0x1AFFFFFF),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  isDay ? '今日战报' : '本周战报',
+                                  style: T.sans(
+                                    size: 9.5,
+                                    weight: FontWeight.w700,
+                                    color: const Color(0xCCFFE6AE),
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            report.rangeLabel,
+                            key: const ValueKey('yecha-report-range'),
+                            style: T.sans(
+                              size: 11.5,
+                              color: T.bone.withValues(alpha: 0.68),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            isDay ? '今日夜叉总收益' : '本周夜叉总收益',
+                            style: T.sans(
+                              size: 10.5,
+                              color: T.bone.withValues(alpha: 0.58),
+                              height: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (bounds) => const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xFFFFF8DC),
+                                Color(0xFFFFD15C),
+                                Color(0xFFE8A82B),
+                              ],
+                            ).createShader(bounds),
+                            child: Text(
+                              '${formatYechaAmount(report.totalEarnings)}w',
+                              style: T.sans(
+                                size: 34,
+                                weight: FontWeight.w800,
+                                color: Colors.white,
+                                height: 1.02,
+                                letterSpacing: -0.8,
+                                tabular: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(flex: 4, child: _ReportHeroSprites()),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _ReportStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Key? valueKey;
+Widget _reportSectionTitle(String title, IconData icon, Color color) {
+  return Row(
+    children: [
+      Icon(icon, size: 13, color: color),
+      const SizedBox(width: 5),
+      Text(
+        title,
+        style: T.sans(size: 12, weight: FontWeight.w700, color: T.ink2),
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: Container(height: 1, color: T.line)),
+    ],
+  );
+}
 
-  const _ReportStat({required this.label, required this.value, this.valueKey});
+class _ReportHeroSprites extends StatelessWidget {
+  const _ReportHeroSprites();
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
       children: [
-        Text(label, style: T.sans(size: 10.5, color: T.muted, height: 1.15)),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          key: valueKey,
-          style: T.sans(
-            size: 17,
-            weight: FontWeight.w700,
-            color: T.ink,
-            height: 1.1,
-            tabular: true,
+        Container(
+          width: 150,
+          height: 150,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                const Color(0xFFFFD76A).withValues(alpha: 0.26),
+                const Color(0xFFFFD76A).withValues(alpha: 0),
+              ],
+            ),
           ),
+        ),
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _YechaSprite(
+              key: ValueKey('yecha-report-sprite-longgui'),
+              asset: _YechaSprite.longgui,
+              height: 58,
+              glow: true,
+            ),
+            SizedBox(width: 3),
+            _YechaSprite(
+              key: ValueKey('yecha-report-sprite-huahun'),
+              asset: _YechaSprite.huahun,
+              height: 62,
+            ),
+            SizedBox(width: 3),
+            _YechaSprite(
+              key: ValueKey('yecha-report-sprite-youling'),
+              asset: _YechaSprite.youling,
+              height: 76,
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _ReportCard extends StatelessWidget {
-  final String title;
-  final List<Widget> rows;
+class _YechaReportHeroPainter extends CustomPainter {
+  const _YechaReportHeroPainter();
 
-  const _ReportCard({required this.title, required this.rows});
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final w = size.width;
+    final h = size.height;
+    final moon = Offset(w * 0.8, h * 0.27);
+    final moonRadius = h * 0.27;
+    final glowRect = Rect.fromCircle(center: moon, radius: moonRadius * 2.4);
+    canvas.drawCircle(
+      moon,
+      moonRadius * 2.4,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFFD76A).withValues(alpha: 0.22),
+            const Color(0xFFFFD76A).withValues(alpha: 0),
+          ],
+        ).createShader(glowRect),
+    );
+    canvas.drawCircle(
+      moon,
+      moonRadius,
+      Paint()..color = const Color(0x26FFE7A8),
+    );
+    canvas.drawCircle(
+      Offset(moon.dx - moonRadius * 0.12, moon.dy - moonRadius * 0.08),
+      moonRadius * 0.78,
+      Paint()..color = const Color(0x40FFF1C2),
+    );
+
+    const stars = <List<double>>[
+      [0.06, 0.22, 1.3],
+      [0.14, 0.52, 0.9],
+      [0.22, 0.16, 1.1],
+      [0.31, 0.42, 0.8],
+      [0.4, 0.12, 1.2],
+      [0.51, 0.34, 0.9],
+      [0.58, 0.08, 1.0],
+      [0.67, 0.46, 0.8],
+      [0.74, 0.14, 1.1],
+      [0.9, 0.58, 0.9],
+      [0.95, 0.2, 1.2],
+    ];
+    for (var i = 0; i < stars.length; i++) {
+      final star = stars[i];
+      canvas.drawCircle(
+        Offset(w * star[0], h * star[1]),
+        star[2],
+        Paint()
+          ..color = const Color(
+            0xFFFFE6A8,
+          ).withValues(alpha: i.isEven ? 0.56 : 0.34),
+      );
+    }
+
+    final hill = Path()
+      ..moveTo(0, h)
+      ..lineTo(0, h * 0.86)
+      ..quadraticBezierTo(w * 0.16, h * 0.72, w * 0.32, h * 0.86)
+      ..quadraticBezierTo(w * 0.48, h * 0.68, w * 0.64, h * 0.86)
+      ..quadraticBezierTo(w * 0.8, h * 0.76, w, h * 0.88)
+      ..lineTo(w, h)
+      ..close();
+    canvas.drawPath(hill, Paint()..color = const Color(0x3310131D));
+
+    final cloudPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x26FFE7B0);
+    _drawAuspiciousCloud(canvas, Offset(w * 0.04, h * 0.16), 1.2, cloudPaint);
+    _drawAuspiciousCloud(canvas, Offset(w * 0.34, h * 0.76), 0.9, cloudPaint);
+    _drawAuspiciousCloud(canvas, Offset(w * 0.6, h * 0.1), 0.7, cloudPaint);
+  }
+
+  void _drawAuspiciousCloud(
+    Canvas canvas,
+    Offset origin,
+    double scale,
+    Paint paint,
+  ) {
+    final path = Path()
+      ..moveTo(origin.dx, origin.dy + 12 * scale)
+      ..cubicTo(
+        origin.dx + 5 * scale,
+        origin.dy + 2 * scale,
+        origin.dx + 19 * scale,
+        origin.dy + 2 * scale,
+        origin.dx + 20 * scale,
+        origin.dy + 10 * scale,
+      )
+      ..cubicTo(
+        origin.dx + 28 * scale,
+        origin.dy + 4 * scale,
+        origin.dx + 42 * scale,
+        origin.dy + 7 * scale,
+        origin.dx + 40 * scale,
+        origin.dy + 15 * scale,
+      )
+      ..cubicTo(
+        origin.dx + 48 * scale,
+        origin.dy + 15 * scale,
+        origin.dx + 50 * scale,
+        origin.dy + 22 * scale,
+        origin.dx + 42 * scale,
+        origin.dy + 22 * scale,
+      );
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _YechaReportHeroPainter oldDelegate) => false;
+}
+
+class _ReportStatTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final Key? valueKey;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+
+  const _ReportStatTile({
+    required this.label,
+    required this.value,
+    this.valueKey,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.fromLTRB(10, 9, 9, 9),
       decoration: BoxDecoration(
         color: T.surfaceSoft,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(color: T.line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
-          Text(
-            title,
-            style: T.sans(size: 11.5, weight: FontWeight.w700, color: T.ink2),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 14, color: iconColor),
           ),
-          const SizedBox(height: 6),
-          ...rows,
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.sans(size: 10.5, color: T.muted, height: 1.15),
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    key: valueKey,
+                    style: T.sans(
+                      size: 16.5,
+                      weight: FontWeight.w700,
+                      color: T.ink,
+                      height: 1.1,
+                      tabular: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ReportRow extends StatelessWidget {
+class _ReportSpiritCard extends StatelessWidget {
   final String label;
   final String value;
   final Key? valueKey;
+  final Color background;
+  final Color border;
+  final Color accent;
+  final Widget visual;
 
-  const _ReportRow({required this.label, required this.value, this.valueKey});
+  const _ReportSpiritCard({
+    required this.label,
+    required this.value,
+    this.valueKey,
+    required this.background,
+    required this.border,
+    required this.accent,
+    required this.visual,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2.5),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 9, 9, 9),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
       child: Row(
         children: [
+          SizedBox(width: 50, height: 42, child: Center(child: visual)),
+          const SizedBox(width: 7),
           Expanded(
-            child: Text(label, style: T.sans(size: 11, color: T.ink3)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.sans(
+                    size: 11.5,
+                    weight: FontWeight.w700,
+                    color: T.ink2,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    key: valueKey,
+                    style: T.sans(
+                      size: 15.5,
+                      weight: FontWeight.w800,
+                      color: accent,
+                      height: 1.1,
+                      tabular: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportTierCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final Key? valueKey;
+  final List<Color> colors;
+  final Color border;
+  final Color foreground;
+  final IconData icon;
+  final Color? glow;
+
+  const _ReportTierCard({
+    required this.label,
+    required this.value,
+    this.valueKey,
+    required this.colors,
+    required this.border,
+    required this.foreground,
+    required this.icon,
+    this.glow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: colors),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+        boxShadow: glow == null
+            ? null
+            : [
+                BoxShadow(
+                  color: glow!.withValues(alpha: 0.28),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                  spreadRadius: -3,
+                ),
+              ],
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: foreground),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: T.sans(
+                size: 11.5,
+                weight: FontWeight.w700,
+                color: foreground,
+                height: 1.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           Text(
             value,
             key: valueKey,
             style: T.sans(
+              size: 15,
+              weight: FontWeight.w800,
+              color: foreground,
+              height: 1.1,
+              tabular: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportLootRow extends StatelessWidget {
+  final YechaReportOptionStat stat;
+
+  const _ReportLootRow({required this.stat});
+
+  @override
+  Widget build(BuildContext context) {
+    final option = stat.option;
+    final sprite = _YechaSprite.assetFor(option);
+    final Color badgeBg;
+    final Color badgeFg;
+    if (option.isHuahun) {
+      badgeBg = const Color(0xFFD3EFDD);
+      badgeFg = T.green;
+    } else if (option.category == YechaCategory.wannian) {
+      badgeBg = T.accentSoft;
+      badgeFg = T.accentDeep;
+    } else {
+      badgeBg = T.amberSoft;
+      badgeFg = T.amber;
+    }
+    final god = option.isGod;
+    return Container(
+      key: ValueKey('yecha-report-option-${option.key}'),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: god ? const Color(0xFFFFFBF0) : T.surfaceSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: god ? const Color(0xFFE8CF8B) : T.line),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: sprite == null
+                ? Icon(Icons.auto_awesome_rounded, size: 13, color: badgeFg)
+                : _YechaSprite(
+                    asset: sprite,
+                    height: option.isHidden ? 21 : 19,
+                  ),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              '${option.listName} ×${stat.count}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: T.sans(
+                size: 11.5,
+                weight: FontWeight.w600,
+                color: T.ink3,
+                height: 1.25,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '${formatYechaAmount(stat.earnings)}w',
+            style: T.mono(
               size: 11.5,
               weight: FontWeight.w700,
-              color: T.ink2,
-              tabular: true,
+              color: god ? T.amber : T.ink2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportDayRow extends StatelessWidget {
+  final YechaReportDayStat stat;
+  final double maxEarnings;
+
+  const _ReportDayRow({required this.stat, required this.maxEarnings});
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = maxEarnings <= 0 || stat.earnings <= 0
+        ? 0.0
+        : (stat.earnings / maxEarnings).clamp(0.05, 1.0).toDouble();
+    return Container(
+      key: ValueKey('yecha-report-day-${stat.dateKey}'),
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFD4A017),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${yechaShortDate(stat.dateKey)} · ${stat.count} 条',
+                  style: T.sans(size: 11.5, color: T.ink3),
+                ),
+              ),
+              Text(
+                '${formatYechaAmount(stat.earnings)}w',
+                style: T.mono(
+                  size: 11.5,
+                  weight: FontWeight.w700,
+                  color: T.ink2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return Stack(
+                  children: [
+                    Container(height: 5, color: T.surfaceSink),
+                    Container(
+                      height: 5,
+                      width: constraints.maxWidth * ratio,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xFFE7B84A), Color(0xFFC9921E)],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],

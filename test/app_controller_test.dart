@@ -87,34 +87,44 @@ void main() {
       expect(ctrl.view, isA<HomeView>());
     });
 
-    test('home tool order defaults, reorders, persists and recovers from bad storage', () {
-      final storage = _MemStorage();
-      final ctrl = _make(storage);
-      expect(ctrl.homeToolOrder, MiniToolKind.values);
+    test(
+      'home tool order defaults, reorders, persists and recovers from bad storage',
+      () {
+        final storage = _MemStorage();
+        final ctrl = _make(storage);
+        expect(ctrl.homeToolOrder, AppController.defaultHomeToolOrder);
+        expect(ctrl.homeToolOrder.first, MiniToolKind.yecha);
 
-      ctrl.reorderHomeTool(MiniToolKind.wuse, MiniToolKind.gem);
-      const expected = [
-        MiniToolKind.quiz,
-        MiniToolKind.xinghui,
-        MiniToolKind.gem,
-        MiniToolKind.wuse,
-        MiniToolKind.jingmai,
-        MiniToolKind.dungeon,
-        MiniToolKind.paohuan,
-        MiniToolKind.yecha,
-      ];
-      expect(ctrl.homeToolOrder, expected);
-      final restored = _make(storage);
-      expect(restored.homeToolOrder, expected);
+        ctrl.reorderHomeTool(MiniToolKind.wuse, MiniToolKind.gem);
+        const expected = [
+          MiniToolKind.yecha,
+          MiniToolKind.quiz,
+          MiniToolKind.xinghui,
+          MiniToolKind.gem,
+          MiniToolKind.wuse,
+          MiniToolKind.jingmai,
+          MiniToolKind.dungeon,
+          MiniToolKind.paohuan,
+        ];
+        expect(ctrl.homeToolOrder, expected);
+        final restored = _make(storage);
+        expect(restored.homeToolOrder, expected);
 
-      storage.write(AppController.homeToolOrderKey, '{oops');
-      expect(_make(storage).homeToolOrder, MiniToolKind.values);
+        storage.write(AppController.homeToolOrderKey, '{oops');
+        expect(
+          _make(storage).homeToolOrder,
+          AppController.defaultHomeToolOrder,
+        );
 
-      storage.write(AppController.homeToolOrderKey, '["paohuan", "unknown", "paohuan"]');
-      final partial = _make(storage).homeToolOrder;
-      expect(partial.first, MiniToolKind.paohuan);
-      expect(partial.toSet().length, MiniToolKind.values.length);
-    });
+        storage.write(
+          AppController.homeToolOrderKey,
+          '["paohuan", "unknown", "paohuan"]',
+        );
+        final partial = _make(storage).homeToolOrder;
+        expect(partial.first, MiniToolKind.paohuan);
+        expect(partial.toSet().length, MiniToolKind.values.length);
+      },
+    );
   });
 
   group('shortcuts and playback', () {
@@ -144,38 +154,41 @@ void main() {
       expect(ctrl.toasts.last.message, contains('已清除'));
     });
 
-    test('triggerShortcut starts a shortcut playback and done increments runCount', () {
-      final storage = _MemStorage();
-      final ctrl = _make(storage);
-      final script = ctrl.scripts.firstWhere((s) => s.shortcut != null);
-      final beforeRuns = script.runCount;
-      final beforeLastRun = script.lastRunAt;
+    test(
+      'triggerShortcut starts a shortcut playback and done increments runCount',
+      () {
+        final storage = _MemStorage();
+        final ctrl = _make(storage);
+        final script = ctrl.scripts.firstWhere((s) => s.shortcut != null);
+        final beforeRuns = script.runCount;
+        final beforeLastRun = script.lastRunAt;
 
-      ctrl.triggerShortcut(script);
-      final playback = ctrl.playback;
-      expect(playback, isNotNull);
-      expect(playback!.trigger, PlaybackTrigger.shortcut);
-      expect(playback.phase, PlaybackPhase.playing);
-      expect(playback.totalMs, calcDuration(script.steps));
+        ctrl.triggerShortcut(script);
+        final playback = ctrl.playback;
+        expect(playback, isNotNull);
+        expect(playback!.trigger, PlaybackTrigger.shortcut);
+        expect(playback.phase, PlaybackPhase.playing);
+        expect(playback.totalMs, calcDuration(script.steps));
 
-      ctrl.handlePlaybackDone(playback.id);
-      final updated = ctrl.scriptById(script.id)!;
-      expect(updated.runCount, beforeRuns + 1);
-      expect(updated.lastRunAt, isNotNull);
-      expect(updated.lastRunAt, isNot(beforeLastRun));
-      expect(ctrl.playback!.phase, PlaybackPhase.done);
+        ctrl.handlePlaybackDone(playback.id);
+        final updated = ctrl.scriptById(script.id)!;
+        expect(updated.runCount, beforeRuns + 1);
+        expect(updated.lastRunAt, isNotNull);
+        expect(updated.lastRunAt, isNot(beforeLastRun));
+        expect(ctrl.playback!.phase, PlaybackPhase.done);
 
-      // Done is only counted once.
-      ctrl.handlePlaybackDone(playback.id);
-      expect(ctrl.scriptById(script.id)!.runCount, beforeRuns + 1);
+        // Done is only counted once.
+        ctrl.handlePlaybackDone(playback.id);
+        expect(ctrl.scriptById(script.id)!.runCount, beforeRuns + 1);
 
-      ctrl.dismissPlayback(playback.id);
-      expect(ctrl.playback, isNull);
+        ctrl.dismissPlayback(playback.id);
+        expect(ctrl.playback, isNull);
 
-      final restored = AppController(storage: storage);
-      addTearDown(restored.dispose);
-      expect(restored.scriptById(script.id)!.runCount, beforeRuns + 1);
-    });
+        final restored = AppController(storage: storage);
+        addTearDown(restored.dispose);
+        expect(restored.scriptById(script.id)!.runCount, beforeRuns + 1);
+      },
+    );
 
     test('shortcut playback from home switches to the list page', () {
       final ctrl = _make();
@@ -293,9 +306,7 @@ void main() {
       final ctrl = _make();
       ctrl.openReview(
         const ReviewData(
-          steps: [
-            ScriptStep(id: '', type: StepType.key, key: 'Enter'),
-          ],
+          steps: [ScriptStep(id: '', type: StepType.key, key: 'Enter')],
           initialName: '录制 01',
           fileName: 'record-0000.mhxy.json',
         ),
