@@ -77,16 +77,9 @@ MhxyHelper Windows 版使用说明
   Microsoft Visual C++ 2015-2022 Redistributable (x64)。
 
 功能说明
-- 鼠标键盘录制与脚本回放：Windows 使用 SendInput 注入输入，无需额外系统授权；
-  Win 组合键与 Alt + Tab 在录制期间由低级键盘钩子单独记录。
-- 如果目标游戏/程序以管理员身份运行，请同样以管理员身份运行 MhxyHelper，
-  否则系统权限隔离会导致回放输入无法送达目标窗口。
-
-自动答题（截屏 OCR）
-- 使用 Windows.Media.Ocr 识别窗口文字；如识别不到中文，请在
-  设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项 → 可选功能
-  中安装「光学字符识别」语言功能。
-- 自动答题只截取并识别所选窗口画面、展示匹配答案，不会自动点击游戏。
+- 五开夜叉记录册：记录梦魇夜叉奖励（收益按 ×5 展示），支持三黄至五黄特效、
+  收益对比、日报 / 周报与小窗模式。
+- 小工具合集：五色灵尘、星辉石、宝石、奇经八脉、副本日常攻略、跑环记账。
 "@
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText((Join-Path $stage "使用说明.txt"), $notes, $utf8NoBom)

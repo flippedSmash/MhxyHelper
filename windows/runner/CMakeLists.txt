@@ -24,6 +24,10 @@ add_executable(${BINARY_NAME} WIN32
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
+# C++/WinRT requires C++20 coroutines, /bigobj for large projected headers,
+# and /utf-8 so Chinese string literals are encoded as UTF-8.
+target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
+target_compile_options(${BINARY_NAME} PRIVATE /bigobj /utf-8)
 
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")

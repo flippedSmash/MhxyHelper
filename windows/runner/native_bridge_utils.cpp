@@ -17,7 +17,6 @@ const flutter::EncodableList* ValueAsList(const flutter::EncodableValue& value) 
 int64_t ValueInt(const flutter::EncodableValue& value, int64_t fallback) {
   if (const auto* v = std::get_if<int32_t>(&value)) return *v;
   if (const auto* v = std::get_if<int64_t>(&value)) return *v;
-  if (const auto* v = std::get_if<uint8_t>(&value)) return *v;
   if (const auto* v = std::get_if<double>(&value)) return static_cast<int64_t>(*v);
   return fallback;
 }
@@ -26,7 +25,6 @@ double ValueDouble(const flutter::EncodableValue& value, double fallback) {
   if (const auto* v = std::get_if<double>(&value)) return *v;
   if (const auto* v = std::get_if<int32_t>(&value)) return static_cast<double>(*v);
   if (const auto* v = std::get_if<int64_t>(&value)) return static_cast<double>(*v);
-  if (const auto* v = std::get_if<uint8_t>(&value)) return static_cast<double>(*v);
   return fallback;
 }
 
