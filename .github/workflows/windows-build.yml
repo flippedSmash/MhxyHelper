@@ -34,6 +34,24 @@ jobs:
           path: dist/MhxyHelper-Windows-x64.zip
           if-no-files-found: error
 
+      - name: Publish temporary branch artifact
+        shell: bash
+        env:
+          GIT_TOKEN: ${{ github.token }}
+          GIT_REPOSITORY: ${{ github.repository }}
+        run: |
+          branch="ci-artifact/windows-run-${GITHUB_RUN_ID}"
+          git init "${RUNNER_TEMP}/artifact-branch"
+          cd "${RUNNER_TEMP}/artifact-branch"
+          git remote add origin "https://github.com/${GIT_REPOSITORY}.git"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp "${GITHUB_WORKSPACE}/dist/MhxyHelper-Windows-x64.zip" .
+          git switch --orphan
+          git add MhxyHelper-Windows-x64.zip
+          git commit -m "build: publish Windows artifact for run ${GITHUB_RUN_ID}"
+          git -c "http.extraHeader=Authorization: Bearer ${GIT_TOKEN}" push --force origin "HEAD:refs/heads/${branch}"
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
