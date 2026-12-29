@@ -160,9 +160,12 @@ class _PaohuanModalState extends State<PaohuanModal> {
   }
 
   void _toggleMini() {
+    final controller = ControllerScope.read(context);
+    final next = !controller.toolMini;
     if (_notice != null) _noticeTimer?.cancel();
+    controller.setToolMini(next);
     setState(() {
-      _mini = !_mini;
+      _mini = next;
       _notice = null;
     });
   }
@@ -346,6 +349,7 @@ class _PaohuanModalState extends State<PaohuanModal> {
           ? const EdgeInsets.fromLTRB(18, 16, 18, 14)
           : const EdgeInsets.fromLTRB(24, 18, 24, 16),
       scrollable: false,
+      compactWindow: mini,
       onClose: _closeTool,
       child: Column(
         mainAxisSize: MainAxisSize.min,

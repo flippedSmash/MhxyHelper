@@ -189,6 +189,20 @@ class YechaRewardOption {
 
 const _wannianOptions = <YechaRewardOption>[
   YechaRewardOption(
+    key: 'wannian_kongche',
+    category: YechaCategory.wannian,
+    name: '空车',
+    rewardDesc: '经验',
+    priceKeys: [],
+  ),
+  YechaRewardOption(
+    key: 'wannian_huahun',
+    category: YechaCategory.wannian,
+    name: '画魂',
+    rewardDesc: '现金 ×5',
+    priceKeys: ['huahun'],
+  ),
+  YechaRewardOption(
     key: 'wannian_youling',
     category: YechaCategory.wannian,
     name: '变异幽灵',
@@ -223,13 +237,6 @@ const _wannianOptions = <YechaRewardOption>[
     name: '变异吸血鬼',
     rewardDesc: '60-80级环装 ×5',
     priceKeys: ['huan6080'],
-  ),
-  YechaRewardOption(
-    key: 'wannian_huahun',
-    category: YechaCategory.wannian,
-    name: '画魂',
-    rewardDesc: '现金 ×5',
-    priceKeys: ['huahun'],
   ),
 ];
 

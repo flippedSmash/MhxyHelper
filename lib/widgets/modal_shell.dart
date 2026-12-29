@@ -16,6 +16,7 @@ class ModalCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double radius;
   final bool scrollable;
+  final bool compactWindow;
 
   const ModalCard({
     super.key,
@@ -26,6 +27,7 @@ class ModalCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(24),
     this.radius = 20,
     this.scrollable = true,
+    this.compactWindow = false,
   });
 
   @override
@@ -39,17 +41,20 @@ class ModalCard extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            Opacity(
-              opacity: v.clamp(0.0, 1.0),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: closeOnBackdrop ? onClose : null,
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                  child: Container(color: const Color(0x85131411)),
+            if (compactWindow)
+              const SizedBox.expand()
+            else
+              Opacity(
+                opacity: v.clamp(0.0, 1.0),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: closeOnBackdrop ? onClose : null,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                    child: Container(color: const Color(0x85131411)),
+                  ),
                 ),
               ),
-            ),
             Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),

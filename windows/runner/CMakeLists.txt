@@ -15,6 +15,7 @@ add_executable(${BINARY_NAME} WIN32
   "system_key_bridge.cpp"
   "utils.cpp"
   "win32_window.cpp"
+  "window_mode_bridge.cpp"
   "window_ocr_bridge.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"

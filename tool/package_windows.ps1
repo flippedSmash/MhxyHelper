@@ -28,12 +28,28 @@ if (-not $FlutterBin -or -not (Test-Path $FlutterBin)) {
 
 Write-Host "==> 1/3 flutter build windows --release"
 Push-Location $root
+$previousErrorActionPreference = $ErrorActionPreference
 try {
-  & $FlutterBin build windows --release
-  if ($LASTEXITCODE -ne 0) {
-    throw "flutter build windows 失败（退出码 $LASTEXITCODE）"
+  $buildLog = Join-Path $root "build\windows-build.log"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $buildLog) | Out-Null
+
+  # Flutter / CMake / MSBuild commonly write progress and warnings to stderr.
+  # Let the native exit code decide failure so stderr output does not abort PowerShell.
+  $ErrorActionPreference = 'Continue'
+  & $FlutterBin build windows --release *>&1 | Tee-Object -FilePath $buildLog
+  $buildExitCode = $LASTEXITCODE
+  $ErrorActionPreference = $previousErrorActionPreference
+
+  if ($buildExitCode -ne 0) {
+    $tail = (Get-Content -Path $buildLog -Tail 160 -ErrorAction SilentlyContinue) -join "`n"
+    if (-not $tail) {
+      $tail = 'No build output was captured.'
+    }
+    Write-Output "::error::Windows build failed (exit code $buildExitCode): $([Uri]::EscapeDataString($tail))"
+    throw "flutter build windows 失败（退出码 $buildExitCode）"
   }
 } finally {
+  $ErrorActionPreference = $previousErrorActionPreference
   Pop-Location
 }
 

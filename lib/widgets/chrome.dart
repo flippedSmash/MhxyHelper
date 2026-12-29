@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../core/utils.dart';
 import '../models/script.dart';
 import '../models/state.dart';
+import '../models/tools.dart';
 import '../pages/editor_page.dart';
 import '../pages/guide_page.dart';
 import '../pages/home_page.dart';
@@ -34,30 +35,50 @@ class DesktopHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ctrl = ControllerScope.of(context);
+    final compact =
+        ctrl.toolMini &&
+        (ctrl.activeTool == MiniToolKind.yecha ||
+            ctrl.activeTool == MiniToolKind.paohuan);
     return Scaffold(
       backgroundColor: T.paper,
       body: LayoutBuilder(
         builder: (context, constraints) {
           const designW = 1280.0;
           const designH = 800.0;
-          final availW = math.max(0.0, constraints.maxWidth - 48);
-          final availH = math.max(0.0, constraints.maxHeight - 48);
-          final scale = math.min(1.0, math.min(availW / designW, availH / designH));
+          final compactSize = ctrl.activeTool == MiniToolKind.paohuan
+              ? AppController.paohuanMiniWindowSize
+              : AppController.yechaMiniWindowSize;
+          final stageW = compact ? compactSize.width : designW;
+          final stageH = compact ? compactSize.height : designH;
+          final availW = compact
+              ? constraints.maxWidth
+              : math.max(0.0, constraints.maxWidth - 48);
+          final availH = compact
+              ? constraints.maxHeight
+              : math.max(0.0, constraints.maxHeight - 48);
+          final fitScale = math.min(availW / stageW, availH / stageH);
+          final scale = compact ? fitScale : math.min(1.0, fitScale);
+          final frameW = stageW * scale;
+          final frameH = stageH * scale;
           return Stack(
             fit: StackFit.expand,
             children: [
-              const RepaintBoundary(
-                child: CustomPaint(painter: _BackdropPainter()),
+              Opacity(
+                opacity: compact ? 0 : 1,
+                child: const RepaintBoundary(
+                  child: CustomPaint(painter: _BackdropPainter()),
+                ),
               ),
               Center(
                 child: SizedBox(
-                  width: designW * scale,
-                  height: designH * scale,
+                  width: frameW,
+                  height: frameH,
                   child: FittedBox(
                     fit: BoxFit.contain,
                     child: SizedBox(
-                      width: designW,
-                      height: designH,
+                      width: stageW,
+                      height: stageH,
                       child: const AppWindow(),
                     ),
                   ),
@@ -245,101 +266,130 @@ class _AppWindowState extends State<AppWindow> {
       }
     }
 
-    return Container(
-      width: 1280,
-      height: 800,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: T.paper,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x5C1B1C19),
-            blurRadius: 90,
-            offset: Offset(0, 44),
-            spreadRadius: -24,
-          ),
-          BoxShadow(
-            color: Color(0x1F1B1C19),
-            blurRadius: 26,
-            offset: Offset(0, 12),
-            spreadRadius: -12,
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Column(
-            children: [
-              TitleBar(controller: ctrl),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0.82, -1.08),
-                      radius: 1.25,
-                      colors: const [Color(0xFFFFFFFF), T.paper],
-                      stops: const [0, 0.78],
-                    ),
-                  ),
-                  child: _PageStage(
-                    key: ValueKey('stage-$viewKey-$uniqueKey'),
-                    child: page,
+    final compact =
+        tool != null &&
+        ctrl.toolMini &&
+        (tool == MiniToolKind.yecha || tool == MiniToolKind.paohuan);
+    final fullShell = Stack(
+      fit: StackFit.expand,
+      children: [
+        Column(
+          children: [
+            TitleBar(controller: ctrl),
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0.82, -1.08),
+                    radius: 1.25,
+                    colors: const [Color(0xFFFFFFFF), T.paper],
+                    stops: const [0, 0.78],
                   ),
                 ),
+                child: _PageStage(
+                  key: ValueKey('stage-$viewKey-$uniqueKey'),
+                  child: page,
+                ),
               ),
-              StatusBar(controller: ctrl),
+            ),
+            StatusBar(controller: ctrl),
+          ],
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 58,
+          child: Center(child: ToastHost(toasts: ctrl.toasts)),
+        ),
+        if (playback != null)
+          Positioned(
+            left: 22,
+            right: 22,
+            bottom: 42,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: PlaybackDock(playback: playback),
+              ),
+            ),
+          ),
+        if (ctrl.leaveConfirm && view is RecordView)
+          Positioned.fill(
+            child: ConfirmDialog(
+              title: '正在录制中，确定返回吗？',
+              description: const Text('返回脚本列表会丢弃当前已经捕获的步骤，且不会生成脚本文件。'),
+              confirmLabel: '丢弃并返回',
+              cancelLabel: '继续录制',
+              onConfirm: ctrl.confirmLeaveRecording,
+              onCancel: ctrl.dismissLeaveConfirm,
+            ),
+          ),
+        if (modalWidget != null) Positioned.fill(child: modalWidget),
+        if (review != null)
+          Positioned.fill(
+            child: ReviewModal(
+              key: ValueKey('review-${review.fileName}'),
+              steps: review.steps,
+              initialName: review.initialName,
+              fileName: review.fileName,
+            ),
+          ),
+      ],
+    );
+    return DecoratedBox(
+      decoration: compact
+          ? const BoxDecoration(color: T.paper)
+          : BoxDecoration(
+              color: T.paper,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x5C1B1C19),
+                  blurRadius: 90,
+                  offset: Offset(0, 44),
+                  spreadRadius: -24,
+                ),
+                BoxShadow(
+                  color: Color(0x1F1B1C19),
+                  blurRadius: 26,
+                  offset: Offset(0, 12),
+                  spreadRadius: -12,
+                ),
+              ],
+            ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(compact ? 0 : 18),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: compact ? null : 1280,
+          height: compact ? null : 800,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(
+                offstage: compact,
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  minWidth: 1280,
+                  maxWidth: 1280,
+                  minHeight: 800,
+                  maxHeight: 800,
+                  child: TickerMode(enabled: !compact, child: fullShell),
+                ),
+              ),
+              Positioned.fill(
+                child: tool == null
+                    ? const SizedBox.shrink()
+                    : ToolModal(
+                        key: ValueKey('tool-${tool.name}'),
+                        kind: tool,
+                        paohuanStore: ctrl.paohuanStore,
+                        yechaStore: ctrl.yechaStore,
+                      ),
+              ),
             ],
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 58,
-            child: Center(child: ToastHost(toasts: ctrl.toasts)),
-          ),
-          if (playback != null)
-            Positioned(
-              left: 22,
-              right: 22,
-              bottom: 42,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: PlaybackDock(playback: playback),
-                ),
-              ),
-            ),
-          if (ctrl.leaveConfirm && view is RecordView)
-            Positioned.fill(
-              child: ConfirmDialog(
-                title: '正在录制中，确定返回吗？',
-                description: const Text('返回脚本列表会丢弃当前已经捕获的步骤，且不会生成脚本文件。'),
-                confirmLabel: '丢弃并返回',
-                cancelLabel: '继续录制',
-                onConfirm: ctrl.confirmLeaveRecording,
-                onCancel: ctrl.dismissLeaveConfirm,
-              ),
-            ),
-          if (modalWidget != null) Positioned.fill(child: modalWidget),
-          if (tool != null)
-            Positioned.fill(
-              child: ToolModal(
-                key: ValueKey('tool-${tool.name}'),
-                kind: tool,
-                paohuanStore: ctrl.paohuanStore,
-                yechaStore: ctrl.yechaStore,
-              ),
-            ),
-          if (review != null)
-            Positioned.fill(
-              child: ReviewModal(
-                key: ValueKey('review-${review.fileName}'),
-                steps: review.steps,
-                initialName: review.initialName,
-                fileName: review.fileName,
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

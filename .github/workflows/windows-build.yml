@@ -2,7 +2,7 @@ name: Windows Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, small_tools]
     tags: ['v*']
   workflow_dispatch:
 

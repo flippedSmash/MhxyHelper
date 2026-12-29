@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +15,7 @@ import '../core/native_playback.dart';
 import '../core/paohuan.dart';
 import '../core/storage.dart';
 import '../core/utils.dart';
+import '../core/window_mode.dart';
 import '../core/yecha.dart';
 
 class AppController extends ChangeNotifier {
@@ -34,6 +36,8 @@ class AppController extends ChangeNotifier {
 
   static const String storageKey = 'mhxyhelper.prototype.v1';
   static const String homeToolOrderKey = 'mhxyhelper.homeTools.v2';
+  static const Size yechaMiniWindowSize = Size(494, 621);
+  static const Size paohuanMiniWindowSize = Size(518, 768);
   static const List<MiniToolKind> defaultHomeToolOrder = [
     MiniToolKind.yecha,
     MiniToolKind.quiz,
@@ -55,6 +59,7 @@ class AppController extends ChangeNotifier {
   AppView _view = const HomeView();
   ModalState? _modal;
   MiniToolKind? _tool;
+  bool _toolMini = false;
   int cbgRatio = 200;
   bool _leaveConfirm = false;
   String? _highlightId;
@@ -72,6 +77,7 @@ class AppController extends ChangeNotifier {
   AppView get view => _view;
   ModalState? get modal => _modal;
   MiniToolKind? get activeTool => _tool;
+  bool get toolMini => _toolMini;
   bool get leaveConfirm => _leaveConfirm;
   String? get highlightId => _highlightId;
   PlaybackInfo? get playback => _playback;
@@ -313,6 +319,7 @@ class AppController extends ChangeNotifier {
   }
 
   void openTool(MiniToolKind kind) {
+    _exitMiniWindow();
     if (kind == MiniToolKind.quiz) {
       _modal = null;
       _tool = null;
@@ -330,11 +337,47 @@ class AppController extends ChangeNotifier {
 
   void closeTool() {
     if (_tool == null) return;
+    _exitMiniWindow();
     _tool = null;
     _notify();
   }
 
+  void setToolMini(bool mini) {
+    if (_tool != MiniToolKind.yecha && _tool != MiniToolKind.paohuan) return;
+    if (_toolMini == mini) return;
+    _toolMini = mini;
+    if (mini) {
+      final size = _tool == MiniToolKind.paohuan
+          ? paohuanMiniWindowSize
+          : yechaMiniWindowSize;
+      unawaited(
+        NativeWindow.enterMini(width: size.width, height: size.height),
+      );
+    } else {
+      unawaited(NativeWindow.exitMini());
+    }
+    _notify();
+  }
+
+  void _exitMiniWindow() {
+    if (!_toolMini) return;
+    _toolMini = false;
+    unawaited(NativeWindow.exitMini());
+  }
+
   void windowControl(String label) {
+    if (label == '最小化') {
+      unawaited(NativeWindow.minimize());
+      return;
+    }
+    if (label == '最大化') {
+      unawaited(NativeWindow.toggleMaximize());
+      return;
+    }
+    if (label == '关闭') {
+      unawaited(NativeWindow.close());
+      return;
+    }
     pushToast('「$label」在原型中仅作展示', ToastTone.info);
   }
 

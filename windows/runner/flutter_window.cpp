@@ -6,6 +6,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "input_playback.h"
 #include "system_key_bridge.h"
+#include "window_mode_bridge.h"
 #include "window_ocr_bridge.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -36,6 +37,8 @@ bool FlutterWindow::OnCreate() {
   system_key_bridge_ = std::make_unique<mhxy::SystemKeyBridge>(messenger);
   window_ocr_bridge_ = std::make_unique<mhxy::WindowOcrBridge>(messenger);
   external_link_bridge_ = std::make_unique<mhxy::ExternalLinkBridge>(messenger);
+  window_mode_bridge_ =
+      std::make_unique<mhxy::WindowModeBridge>(messenger, GetHandle());
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -54,6 +57,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   // Bridges hold channel handlers and worker threads bound to the engine, so
   // tear them down before releasing the controller.
+  window_mode_bridge_.reset();
   external_link_bridge_.reset();
   window_ocr_bridge_.reset();
   system_key_bridge_.reset();

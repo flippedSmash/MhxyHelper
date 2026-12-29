@@ -168,6 +168,8 @@ let windowOCR = WindowOCR()
 windowOCR.attach(messenger: flutterViewController.engine.binaryMessenger)
 let externalLink = ExternalLink()
 externalLink.attach(messenger: flutterViewController.engine.binaryMessenger)
+let windowMode = WindowModeBridge()
+windowMode.attach(messenger: flutterViewController.engine.binaryMessenger, window: window)
 
 window.center()
 window.makeKeyAndOrderFront(nil)
@@ -195,6 +197,7 @@ xcrun swiftc \
   "$ROOT/macos/Runner/InputSynth.swift" \
   "$ROOT/macos/Runner/WindowOCR.swift" \
   "$ROOT/macos/Runner/ExternalLink.swift" \
+  "$ROOT/macos/Runner/WindowMode.swift" \
   "$ROOT/macos/Flutter/GeneratedPluginRegistrant.swift" \
   -o "$APP/Contents/MacOS/$EXECUTABLE_NAME"
 

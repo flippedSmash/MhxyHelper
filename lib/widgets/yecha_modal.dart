@@ -70,9 +70,12 @@ class _YechaModalState extends State<YechaModal> {
   }
 
   void _toggleMini() {
+    final controller = ControllerScope.read(context);
+    final next = !controller.toolMini;
     if (_notice != null) _noticeTimer?.cancel();
+    controller.setToolMini(next);
     setState(() {
-      _mini = !_mini;
+      _mini = next;
       _miniDateOpen = false;
       _notice = null;
     });
@@ -863,6 +866,7 @@ class _YechaModalState extends State<YechaModal> {
           ? const EdgeInsets.fromLTRB(18, 16, 18, 14)
           : const EdgeInsets.fromLTRB(24, 18, 24, 16),
       scrollable: false,
+      compactWindow: mini,
       onClose: _closeTool,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1085,7 +1089,7 @@ class _YechaModalState extends State<YechaModal> {
             physics: const NeverScrollableScrollPhysics(),
             itemCount: options.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+              crossAxisCount: 3,
               mainAxisSpacing: 7,
               crossAxisSpacing: 8,
               mainAxisExtent: 44,
@@ -1352,6 +1356,7 @@ class _YechaModalState extends State<YechaModal> {
           const SizedBox(height: 8),
           Expanded(
             child: ListView.separated(
+              key: const ValueKey('yecha-option-list'),
               padding: EdgeInsets.zero,
               itemCount: options.length,
               separatorBuilder: (_, _) => const SizedBox(height: 7),

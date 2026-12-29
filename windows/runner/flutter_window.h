@@ -12,6 +12,7 @@ namespace mhxy {
 class ExternalLinkBridge;
 class InputPlayback;
 class SystemKeyBridge;
+class WindowModeBridge;
 class WindowOcrBridge;
 }  // namespace mhxy
 
@@ -43,6 +44,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<mhxy::SystemKeyBridge> system_key_bridge_;
   std::unique_ptr<mhxy::WindowOcrBridge> window_ocr_bridge_;
   std::unique_ptr<mhxy::ExternalLinkBridge> external_link_bridge_;
+  std::unique_ptr<mhxy::WindowModeBridge> window_mode_bridge_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

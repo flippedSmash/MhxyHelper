@@ -111,9 +111,27 @@ Future<void> _flush(WidgetTester tester, AppController ctrl) async {
 void main() {
   group('Yecha domain', () {
     test('catalog covers wannian, longgui and huahun rewards', () {
-      expect(YechaCatalog.wannianOptions.length, 6);
+      expect(YechaCatalog.wannianOptions.length, 7);
       expect(YechaCatalog.longguiOptions.length, 5);
-      expect(YechaCatalog.all.length, 11);
+      expect(YechaCatalog.all.length, 12);
+      expect(
+        YechaCatalog.wannianOptions.take(2).map((o) => o.key),
+        ['wannian_kongche', 'wannian_huahun'],
+      );
+      final kongche = YechaCatalog.byKey('wannian_kongche')!;
+      expect(kongche.name, '空车');
+      expect(kongche.rewardDesc, '经验');
+      expect(kongche.priceKeys, isEmpty);
+      expect(kongche.estimate(yechaDefaultPrices), 0);
+      expect(kongche.listName, '空车');
+      final kongcheStore = YechaStore(_MemStorage());
+      final kongcheEntry = kongcheStore.addEntry(
+        dateKey: '2026-12-23',
+        option: kongche,
+      );
+      expect(kongcheEntry.suggestedPrice, 0);
+      expect(kongcheEntry.earnings, 0);
+      expect(kongcheStore.totalFor('2026-12-23'), 0);
       expect(
         YechaCatalog.all
             .where((option) => option.name.contains('画魂'))
@@ -602,16 +620,33 @@ void main() {
         );
 
         for (final key in [
+          'wannian_kongche',
+          'wannian_huahun',
           'wannian_youling',
           'wannian_yeluocha',
           'wannian_yanmoshen',
           'wannian_guijiang',
-          'wannian_xixuegui',
-          'wannian_huahun',
         ]) {
           expect(find.byKey(ValueKey('yecha-option-$key')), findsOneWidget);
         }
+        final optionScrollable = find.descendant(
+          of: find.byKey(const ValueKey('yecha-option-list')),
+          matching: find.byType(Scrollable),
+        );
+        final lastOption = find.byKey(
+          const ValueKey('yecha-option-wannian_xixuegui'),
+        );
+        await tester.scrollUntilVisible(
+          lastOption,
+          80,
+          scrollable: optionScrollable,
+        );
+        expect(lastOption, findsOneWidget);
+        await tester.drag(optionScrollable, const Offset(0, 600));
+        await tester.pump();
+        expect(_textOf(tester, 'yecha-estimate-wannian_kongche'), '约 0w');
         expect(_textOf(tester, 'yecha-estimate-wannian_youling'), '约 225w');
+        expect(find.text('经验'), findsOneWidget);
         expect(_textOf(tester, 'yecha-estimate-wannian_yeluocha'), '约 150w');
         expect(_textOf(tester, 'yecha-estimate-wannian_huahun'), '约 2.5w');
         expect(_textOf(tester, 'yecha-huahun-count'), '0 次');
@@ -1158,6 +1193,7 @@ void main() {
       expect(find.text('五开夜叉小窗'), findsOneWidget);
       expect(find.text('还原'), findsOneWidget);
       expect(find.byKey(const ValueKey('yecha-price-button')), findsNothing);
+      expect(_textOf(tester, 'yecha-estimate-wannian_kongche'), '约 0w');
       expect(_textOf(tester, 'yecha-estimate-wannian_youling'), '约 225w');
       expect(_textOf(tester, 'yecha-huahun-count'), '画魂 0次');
       expect(_textOf(tester, 'yecha-turtle3-count'), '三黄 0次');
@@ -1225,6 +1261,25 @@ void main() {
             .abs(),
         lessThan(8.0),
       );
+
+      final kongcheRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-option-wannian_kongche')),
+      );
+      final huahunRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-option-wannian_huahun')),
+      );
+      final youlingRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-option-wannian_youling')),
+      );
+      final yeluochaRect = tester.getRect(
+        find.byKey(const ValueKey('yecha-option-wannian_yeluocha')),
+      );
+      expect((kongcheRect.top - huahunRect.top).abs(), lessThan(1.0));
+      expect((kongcheRect.top - youlingRect.top).abs(), lessThan(1.0));
+      expect(kongcheRect.left, lessThan(huahunRect.left));
+      expect(huahunRect.left, lessThan(youlingRect.left));
+      expect(yeluochaRect.top, greaterThan(kongcheRect.bottom));
+      expect((yeluochaRect.left - kongcheRect.left).abs(), lessThan(1.0));
 
       await _tapKey(tester, 'yecha-option-wannian_youling');
       expect(_textOf(tester, 'yecha-day-total'), '225');
