@@ -89,8 +89,7 @@ MhxyHelper Windows 版使用说明
 
 运行环境
 - Windows 10（建议 1903 及以上）或 Windows 11，64 位。
-- 若启动时提示缺少 VCRUNTIME140.dll 等文件，请安装
-  Microsoft Visual C++ 2015-2022 Redistributable (x64)。
+- 程序已内置 MSVC 运行库，无需额外安装 Visual C++ Redistributable。
 
 功能说明
 - 五开夜叉记录册：记录梦魇夜叉奖励（收益按 ×5 展示），支持三黄至五黄特效、
