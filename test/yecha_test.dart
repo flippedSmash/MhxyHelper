@@ -1191,15 +1191,22 @@ void main() {
       await _tapKey(tester, 'yecha-mini-toggle');
       expect(find.byKey(const ValueKey('yecha-mini-shell')), findsOneWidget);
       expect(find.text('五开夜叉小窗'), findsOneWidget);
+      expect(find.text('五开 ×5 · 记录自动保存在本机'), findsNothing);
       expect(find.text('还原'), findsOneWidget);
       expect(find.byKey(const ValueKey('yecha-price-button')), findsNothing);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('yecha-mini-header'))).height,
+        lessThan(48),
+      );
       expect(_textOf(tester, 'yecha-estimate-wannian_kongche'), '约 0w');
       expect(_textOf(tester, 'yecha-estimate-wannian_youling'), '约 225w');
       expect(_textOf(tester, 'yecha-huahun-count'), '画魂 0次');
       expect(_textOf(tester, 'yecha-turtle3-count'), '三黄 0次');
       expect(_textOf(tester, 'yecha-turtle4-count'), '四黄 0次');
       expect(_textOf(tester, 'yecha-turtle5-count'), '五黄 0次');
-      expect(_textOf(tester, 'yecha-save-status'), '未保存');
+      expect(find.byKey(const ValueKey('yecha-save-status')), findsNothing);
+      expect(find.text('未保存'), findsNothing);
+      expect(find.byKey(const ValueKey('yecha-save-button')), findsOneWidget);
       final miniTotalRect = tester.getRect(
         find.byKey(const ValueKey('yecha-day-total')),
       );
@@ -1219,7 +1226,7 @@ void main() {
         find.byKey(const ValueKey('yecha-huahun-count')),
       );
       final miniSaveRect = tester.getRect(
-        find.byKey(const ValueKey('yecha-save-status')),
+        find.byKey(const ValueKey('yecha-save-button')),
       );
       final miniDateRect = tester.getRect(
         find.byKey(const ValueKey('yecha-mini-date-toggle')),
@@ -1252,7 +1259,7 @@ void main() {
         find.byKey(const ValueKey('yecha-date-picker-button')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('yecha-save-button')), findsNothing);
+      expect(find.byKey(const ValueKey('yecha-save-button')), findsOneWidget);
       expect(
         (tester.getCenter(find.byKey(const ValueKey('yecha-day-total'))).dy -
                 tester
@@ -1324,16 +1331,25 @@ void main() {
       await _tapKey(tester, 'yecha-edit-save');
       expect(_textOf(tester, 'yecha-day-total'), '525');
 
-      expect(find.byKey(const ValueKey('yecha-save-button')), findsNothing);
+      expect(find.byKey(const ValueKey('yecha-save-button')), findsOneWidget);
       await _tapKey(tester, 'yecha-mini-date-toggle');
       expect(find.byKey(ValueKey('yecha-date-$todayKey')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('yecha-date-picker-button')),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('yecha-save-button')), findsOneWidget);
       await _tapKey(tester, 'yecha-save-button');
       expect(ctrl.yechaStore.dayFor(todayKey)!.isSaved, isTrue);
-      expect(_textOf(tester, 'yecha-save-status'), '已保存');
+      expect(find.byKey(const ValueKey('yecha-save-status')), findsNothing);
+      expect(find.text('已保存'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('yecha-save-button')),
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
       await _tapKey(tester, 'yecha-mini-date-toggle');
       expect(find.byKey(ValueKey('yecha-date-$todayKey')), findsNothing);
 
@@ -1354,6 +1370,74 @@ void main() {
       );
       await _flush(tester, ctrl);
     });
+
+    testWidgets(
+      'mini records above ten expand to fill below the header and collapse',
+      (tester) async {
+        final storage = _MemStorage();
+        final ctrl = AppController(storage: storage);
+        final todayKey = yechaTodayKey();
+        final option = YechaCatalog.byKey('longgui_2')!;
+        for (var i = 0; i < 10; i++) {
+          ctrl.yechaStore.addEntry(dateKey: todayKey, option: option);
+        }
+        await _pumpWindow(tester, ctrl);
+        await _openYecha(tester);
+        await _tapKey(tester, 'yecha-mini-toggle');
+        expect(find.byKey(const ValueKey('yecha-mini-shell')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('yecha-mini-expand-toggle')),
+          findsNothing,
+        );
+
+        await _tapKey(tester, 'yecha-option-wannian_youling');
+        expect(ctrl.yechaStore.entriesFor(todayKey).length, 11);
+        final expandToggle = find.byKey(
+          const ValueKey('yecha-mini-expand-toggle'),
+        );
+        expect(expandToggle, findsOneWidget);
+        expect(find.text('展开全部 11 条'), findsOneWidget);
+
+        await _tapKey(tester, 'yecha-mini-expand-toggle');
+        expect(
+          find.byKey(const ValueKey('yecha-mini-expanded-panel')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('yecha-record-list')), findsOneWidget);
+        expect(find.byKey(const ValueKey('yecha-day-total')), findsNothing);
+        final headerRect = tester.getRect(
+          find.byKey(const ValueKey('yecha-mini-header')),
+        );
+        final panelRect = tester.getRect(
+          find.byKey(const ValueKey('yecha-mini-expanded-panel')),
+        );
+        final shellRect = tester.getRect(
+          find.byKey(const ValueKey('yecha-mini-shell')),
+        );
+        expect(panelRect.top, closeTo(headerRect.bottom, 0.5));
+        expect(panelRect.bottom, closeTo(shellRect.bottom - 12, 0.5));
+
+        final entries = ctrl.yechaStore.entriesFor(todayKey);
+        await tester.drag(
+          find.byKey(const ValueKey('yecha-record-list')),
+          const Offset(0, -1200),
+        );
+        await tester.pump(const Duration(milliseconds: 320));
+        expect(
+          find.byKey(ValueKey('yecha-record-${entries.last.id}')),
+          findsOneWidget,
+        );
+
+        await _tapKey(tester, 'yecha-mini-collapse-button');
+        expect(
+          find.byKey(const ValueKey('yecha-mini-expanded-panel')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('yecha-day-total')), findsOneWidget);
+        expect(expandToggle, findsOneWidget);
+        await _flush(tester, ctrl);
+      },
+    );
 
     testWidgets('ships 8-frame gif sprites for longgui, youling and huahun', (
       tester,

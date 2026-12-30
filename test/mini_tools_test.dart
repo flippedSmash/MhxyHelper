@@ -265,6 +265,8 @@ void main() {
       expect(find.byKey(const ValueKey('guide-page')), findsOneWidget);
       expect(find.byKey(const ValueKey('tool-dungeon')), findsNothing);
       expect(find.text('副本日常攻略'), findsWidgets);
+      expect(find.textContaining('资源来自大神小金金'), findsOneWidget);
+      expect(find.text('5 大分类 · 本地缓存'), findsOneWidget);
       expect(_textOf(tester, 'guide-count'), '共 5 条');
 
       expect(
@@ -415,6 +417,94 @@ void main() {
       await _flush(tester, ctrl);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'dungeon guide reuses local cache across launches and refreshes on demand',
+    (tester) async {
+      final storage = _MemStorage();
+      var feedCalls = 0;
+      var articleCalls = 0;
+      DungeonGuideRepository buildRepo() {
+        return DungeonGuideRepository(
+          storage: storage,
+          fetcher: () async {
+            feedCalls++;
+            return _guideFeedJson();
+          },
+          articleFetcher: (feedId) async {
+            articleCalls++;
+            if (feedId == _hgfzId) {
+              return _articleJson(
+                id: feedId,
+                title: articleCalls == 1 ? '皇宫飞贼' : '皇宫飞贼（更新）',
+                longText: '<p>皇宫飞贼正文</p>',
+              );
+            }
+            return _defaultArticleJson(feedId);
+          },
+        );
+      }
+
+      final first = AppController(storage: storage, guideRepository: buildRepo());
+      expect(identical(first.guideRepository.storage, storage), isTrue);
+      await _pumpWindow(tester, first);
+      await _openMiniTool(tester, 'dungeon');
+      await _waitForGuide(tester);
+      expect(feedCalls, 1);
+
+      await tester.enterText(_field('guide-search'), '皇宫');
+      await tester.pump();
+      await tester.tap(find.text('皇宫飞贼'));
+      await tester.pump();
+      await _waitForFinder(
+        tester,
+        find.byKey(const ValueKey('guide-detail-title')),
+      );
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(_textOf(tester, 'guide-detail-title'), '皇宫飞贼');
+      expect(articleCalls, 1);
+      await _flush(tester, first);
+
+      final reopened = AppController(storage: storage, guideRepository: buildRepo());
+      await _pumpWindow(tester, reopened);
+      await _openMiniTool(tester, 'dungeon');
+      await _waitForGuide(tester);
+      expect(feedCalls, 1);
+      expect(_textOf(tester, 'guide-count'), '共 5 条');
+
+      await tester.enterText(_field('guide-search'), '皇宫');
+      await tester.pump();
+      await tester.tap(find.text('皇宫飞贼'));
+      await tester.pump();
+      await _waitForFinder(
+        tester,
+        find.byKey(const ValueKey('guide-detail-title')),
+      );
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(_textOf(tester, 'guide-detail-title'), '皇宫飞贼');
+      expect(articleCalls, 1);
+
+      await tester.tap(find.byKey(const ValueKey('guide-detail-refresh')));
+      await tester.pump();
+      await _waitForFinder(tester, find.text('皇宫飞贼（更新）'));
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(articleCalls, 2);
+      expect(_textOf(tester, 'guide-detail-title'), '皇宫飞贼（更新）');
+
+      await tester.tap(find.byKey(const ValueKey('guide-detail-back')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byKey(const ValueKey('guide-refresh')));
+      await tester.pump();
+      for (var i = 0; i < 20 && feedCalls < 2; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(feedCalls, 2);
+      expect(_textOf(tester, 'guide-count'), '找到 1 条');
+
+      await _flush(tester, reopened);
+    },
   );
 
   testWidgets('dungeon guide detail error retries in place', (tester) async {

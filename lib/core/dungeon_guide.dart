@@ -5,6 +5,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:lpinyin/lpinyin.dart';
 
 import 'dungeon_guide_transport.dart';
+import 'storage.dart';
 
 const dungeonGuideSourceUrl = 'https://ds.163.com/article/61ad6095849ee200016d0c1e/';
 
@@ -188,8 +189,12 @@ String normalizeGuideSearch(String input) {
 }
 
 class DungeonGuideRepository {
+  static const String _guideCacheKey = 'mhxyhelper.dungeonGuide.feed.v1';
+  static const String _articleCachePrefix = 'mhxyhelper.dungeonGuide.article.v1.';
+
   final Future<String> Function() fetcher;
   final Future<String> Function(String feedId) articleFetcher;
+  final ScriptStorage? storage;
   DungeonGuide? _cache;
   Future<DungeonGuide>? _inflight;
   final Map<String, GuideArticle> _articleCache = <String, GuideArticle>{};
@@ -198,12 +203,22 @@ class DungeonGuideRepository {
   DungeonGuideRepository({
     Future<String> Function()? fetcher,
     Future<String> Function(String feedId)? articleFetcher,
+    this.storage,
   })  : fetcher = fetcher ?? fetchDungeonGuideFeed,
         articleFetcher = articleFetcher ?? fetchDsFeed;
 
   Future<DungeonGuide> load({bool force = false}) {
-    if (!force && _cache != null) return Future<DungeonGuide>.value(_cache);
-    if (!force && _inflight != null) return _inflight!;
+    if (!force) {
+      final cached = _cache;
+      if (cached != null) return Future<DungeonGuide>.value(cached);
+      final local = _readCachedGuide();
+      if (local != null) {
+        _cache = local;
+        return Future<DungeonGuide>.value(local);
+      }
+      final inflight = _inflight;
+      if (inflight != null) return inflight;
+    }
     final request = _fetch();
     _inflight = request;
     request.whenComplete(() {
@@ -212,10 +227,21 @@ class DungeonGuideRepository {
     return request;
   }
 
+  DungeonGuide? _readCachedGuide() {
+    final raw = storage?.read(_guideCacheKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return parseDungeonGuideFeed(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<DungeonGuide> _fetch() async {
     final raw = await fetcher();
     final guide = parseDungeonGuideFeed(raw);
     _cache = guide;
+    storage?.write(_guideCacheKey, raw);
     return guide;
   }
 
@@ -223,6 +249,11 @@ class DungeonGuideRepository {
     if (!force) {
       final cached = _articleCache[feedId];
       if (cached != null) return Future<GuideArticle>.value(cached);
+      final local = _readCachedArticle(feedId);
+      if (local != null) {
+        _articleCache[feedId] = local;
+        return Future<GuideArticle>.value(local);
+      }
       final inflight = _articleInflight[feedId];
       if (inflight != null) return inflight;
     }
@@ -234,10 +265,21 @@ class DungeonGuideRepository {
     return request;
   }
 
+  GuideArticle? _readCachedArticle(String feedId) {
+    final raw = storage?.read('$_articleCachePrefix$feedId');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return parseDungeonArticleFeed(raw, fallbackFeedId: feedId);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<GuideArticle> _fetchArticle(String feedId) async {
     final raw = await articleFetcher(feedId);
     final article = parseDungeonArticleFeed(raw, fallbackFeedId: feedId);
     _articleCache[feedId] = article;
+    storage?.write('$_articleCachePrefix$feedId', raw);
     return article;
   }
 }

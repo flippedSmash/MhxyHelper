@@ -352,7 +352,7 @@ class _PaohuanModalState extends State<PaohuanModal> {
       compactWindow: mini,
       onClose: _closeTool,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: mini ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ToolModalHeader(
@@ -382,10 +382,10 @@ class _PaohuanModalState extends State<PaohuanModal> {
           ),
           topBar,
           const SizedBox(height: 10),
-          SizedBox(
-            height: mini ? 500 : 540,
-            child: mini ? _buildMiniBody(session) : _buildFullBody(session),
-          ),
+          if (mini)
+            Expanded(child: _buildMiniBody(session))
+          else
+            SizedBox(height: 540, child: _buildFullBody(session)),
         ],
       ),
     );

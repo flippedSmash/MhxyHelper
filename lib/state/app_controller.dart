@@ -26,8 +26,9 @@ class AppController extends ChangeNotifier {
     PaohuanStore? paohuanStore,
     YechaStore? yechaStore,
   }) : _storage = storage ?? ScriptStorage(),
-       guideRepository = guideRepository ?? DungeonGuideRepository(),
        guideImageRepository = guideImageRepository ?? GuideImageRepository() {
+    this.guideRepository =
+        guideRepository ?? DungeonGuideRepository(storage: _storage);
     _scripts = _loadScripts();
     this.paohuanStore = paohuanStore ?? PaohuanStore(_storage);
     this.yechaStore = yechaStore ?? YechaStore(_storage);
@@ -50,7 +51,7 @@ class AppController extends ChangeNotifier {
   ];
 
   final ScriptStorage _storage;
-  final DungeonGuideRepository guideRepository;
+  late final DungeonGuideRepository guideRepository;
   final GuideImageRepository guideImageRepository;
   late final PaohuanStore paohuanStore;
   late final YechaStore yechaStore;

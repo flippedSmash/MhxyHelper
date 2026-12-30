@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mhxy_helper/core/dungeon_guide.dart';
+import 'package:mhxy_helper/core/storage.dart';
 
 const _summaryId = '5f32266166636f0e24d11e7a';
 const _hgfzId = '61ad6095849ee200016d0c11';
@@ -13,6 +14,16 @@ const _yhzId = '61ad6095849ee200016d0c15';
 const _hjjId = '61ad6095849ee200016d0c16';
 const _czhjjId = '61ad6095849ee200016d0c17';
 const _shmyzId = '61ad6095849ee200016d0c18';
+
+class _MemStorage extends ScriptStorage {
+  final Map<String, String> memory = {};
+
+  @override
+  String? read(String key) => memory[key];
+
+  @override
+  void write(String key, String value) => memory[key] = value;
+}
 
 const _fixtureHtml = '''
 <ul>
@@ -451,6 +462,75 @@ void main() {
       final refreshed = await repo.loadArticle(_shihouId, force: true);
       expect(requested, [_shihouId, _shihouId]);
       expect(identical(refreshed, first), isFalse);
+    });
+
+    test('persists the guide feed locally and reuses it on next launch', () async {
+      final storage = _MemStorage();
+      var calls = 0;
+      Future<String> fetch() async {
+        calls++;
+        return _feedJson(_fixtureHtml);
+      }
+
+      final first = DungeonGuideRepository(storage: storage, fetcher: fetch);
+      final loaded = await first.load();
+      expect(calls, 1);
+      expect(storage.memory, isNotEmpty);
+
+      final reopened = DungeonGuideRepository(storage: storage, fetcher: fetch);
+      final cached = await reopened.load();
+      expect(calls, 1);
+      expect(cached.totalItems, loaded.totalItems);
+
+      final refreshed = await reopened.load(force: true);
+      expect(calls, 2);
+      expect(refreshed.totalItems, loaded.totalItems);
+    });
+
+    test('ignores corrupted local guide cache and fetches again', () async {
+      final storage = _MemStorage();
+      var calls = 0;
+      Future<String> fetch() async {
+        calls++;
+        return _feedJson(_fixtureHtml);
+      }
+
+      await DungeonGuideRepository(storage: storage, fetcher: fetch).load();
+      final cacheKey = storage.memory.keys.single;
+      storage.memory[cacheKey] = 'not-json';
+
+      final reopened = DungeonGuideRepository(storage: storage, fetcher: fetch);
+      final guide = await reopened.load();
+      expect(calls, 2);
+      expect(guide.totalItems, 12);
+      expect(storage.memory[cacheKey], _feedJson(_fixtureHtml));
+    });
+
+    test('persists articles locally and refetches only when forced', () async {
+      final storage = _MemStorage();
+      var calls = 0;
+      Future<String> fetchArticle(String feedId) async {
+        calls++;
+        return _articleFeedJson(
+          id: feedId,
+          type: 6,
+          body: {'title': '石猴授徒', 'longText': '<p>正文</p>'},
+        );
+      }
+
+      final first = DungeonGuideRepository(storage: storage, articleFetcher: fetchArticle);
+      final loaded = await first.loadArticle(_shihouId);
+      expect(calls, 1);
+      expect(storage.memory, isNotEmpty);
+
+      final reopened = DungeonGuideRepository(storage: storage, articleFetcher: fetchArticle);
+      final cached = await reopened.loadArticle(_shihouId);
+      expect(calls, 1);
+      expect(cached.title, loaded.title);
+
+      final refreshed = await reopened.loadArticle(_shihouId, force: true);
+      expect(calls, 2);
+      expect(refreshed.title, loaded.title);
     });
 
     test('does not cache failed article loads and retries via fetcher', () async {

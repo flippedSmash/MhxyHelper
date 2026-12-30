@@ -32,6 +32,13 @@ class ModalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (compactWindow) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: ColoredBox(color: T.surface, child: Padding(padding: padding, child: child)),
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),
@@ -41,20 +48,17 @@ class ModalCard extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (compactWindow)
-              const SizedBox.expand()
-            else
-              Opacity(
-                opacity: v.clamp(0.0, 1.0),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: closeOnBackdrop ? onClose : null,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                    child: Container(color: const Color(0x85131411)),
-                  ),
+            Opacity(
+              opacity: v.clamp(0.0, 1.0),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: closeOnBackdrop ? onClose : null,
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                  child: Container(color: const Color(0x85131411)),
                 ),
               ),
+            ),
             Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),

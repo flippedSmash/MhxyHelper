@@ -39,6 +39,8 @@ class YechaModal extends StatefulWidget {
 }
 
 class _YechaModalState extends State<YechaModal> {
+  static const int _miniExpandThreshold = 10;
+
   late String _selectedDateKey;
   YechaCategory _category = YechaCategory.wannian;
   String? _selectedOptionKey;
@@ -53,6 +55,7 @@ class _YechaModalState extends State<YechaModal> {
   bool _retainOpen = false;
   bool _mini = false;
   bool _miniDateOpen = false;
+  bool _miniRecordsExpanded = false;
   final ScrollController _recordsScroll = ScrollController();
 
   @override
@@ -77,6 +80,7 @@ class _YechaModalState extends State<YechaModal> {
     setState(() {
       _mini = next;
       _miniDateOpen = false;
+      _miniRecordsExpanded = false;
       _notice = null;
     });
   }
@@ -126,6 +130,10 @@ class _YechaModalState extends State<YechaModal> {
     }
     if (_reportPeriod != null) {
       setState(() => _reportPeriod = null);
+      return KeyEventResult.handled;
+    }
+    if (_mini && _miniRecordsExpanded) {
+      setState(() => _miniRecordsExpanded = false);
       return KeyEventResult.handled;
     }
     _closeTool();
@@ -245,6 +253,7 @@ class _YechaModalState extends State<YechaModal> {
       if (changed) {
         _selectedDateKey = key;
         _selectedOptionKey = null;
+        _miniRecordsExpanded = false;
       }
       if (_mini) _miniDateOpen = false;
     });
@@ -259,6 +268,7 @@ class _YechaModalState extends State<YechaModal> {
       if (changed) {
         _selectedDateKey = key;
         _selectedOptionKey = null;
+        _miniRecordsExpanded = false;
       }
     });
     if (changed) _scrollRecordsToTop();
@@ -861,18 +871,20 @@ class _YechaModalState extends State<YechaModal> {
       onPressed: _toggleMini,
     );
     return ModalCard(
-      width: mini ? 446 : 1160,
+      width: mini ? 494 : 1160,
       padding: mini
-          ? const EdgeInsets.fromLTRB(18, 16, 18, 14)
+          ? const EdgeInsets.fromLTRB(14, 10, 14, 12)
           : const EdgeInsets.fromLTRB(24, 18, 24, 16),
       scrollable: false,
       compactWindow: mini,
       onClose: _closeTool,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: mini ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ToolModalHeader(
+            key: ValueKey(mini ? 'yecha-mini-header' : 'yecha-full-header'),
+            compact: mini,
             icon: mini
                 ? Icons.picture_in_picture_alt_rounded
                 : Icons.nights_stay_rounded,
@@ -880,13 +892,13 @@ class _YechaModalState extends State<YechaModal> {
             iconColor: T.amber,
             title: mini ? '五开夜叉小窗' : '五开夜叉记录册',
             sub: mini
-                ? '五开 ×5 · 记录自动保存在本机'
+                ? null
                 : '五开记录梦魇夜叉奖励（奖励按 ×5 展示），支持保存、收益对比与日报周报。',
             onClose: _closeTool,
             actions: [miniToggle],
           ),
           if (mini)
-            SizedBox(height: 480, child: _buildMiniBody(entries))
+            Expanded(child: _buildMiniBody(entries))
           else ...[
             _buildDateBar(),
             const SizedBox(height: 10),
@@ -983,16 +995,6 @@ class _YechaModalState extends State<YechaModal> {
               tooltip: '选择近 1 个月内的日期',
               onPressed: () => setState(() => _datePickerOpen = true),
             ),
-            const SizedBox(width: 6),
-            AppButton(
-              key: const ValueKey('yecha-save-button'),
-              leading: const Icon(Icons.save_rounded, size: 14, color: T.bone),
-              variant: BtnVariant.accent,
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              tooltip: '保存记录',
-              onPressed: _saveCurrentDay,
-            ),
           ] else ...[
             AppButton(
               key: const ValueKey('yecha-date-picker-button'),
@@ -1068,6 +1070,10 @@ class _YechaModalState extends State<YechaModal> {
   Widget _buildMiniBody(List<YechaEntry> entries) {
     final options = YechaCatalog.optionsFor(_category);
     final prices = widget.store.prices;
+    final canExpand = entries.length > _miniExpandThreshold;
+    if (_miniRecordsExpanded && canExpand) {
+      return _buildMiniExpandedRecords(entries);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1107,8 +1113,139 @@ class _YechaModalState extends State<YechaModal> {
           ),
         ),
         const SizedBox(height: 8),
-        Expanded(child: _buildRecords(entries, compact: true)),
+        Expanded(
+          child: _buildRecords(entries, compact: true, showExpand: canExpand),
+        ),
       ],
+    );
+  }
+
+  Widget _buildMiniExpandedRecords(List<YechaEntry> entries) {
+    return Container(
+      key: const ValueKey('yecha-mini-expanded-panel'),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: T.surfaceSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: T.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                '全部记录',
+                style: T.sans(
+                  size: 12.5,
+                  weight: FontWeight.w700,
+                  color: T.ink2,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                height: 16,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0x0E1B1C19),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '${entries.length} 条',
+                  style: T.sans(
+                    size: 10,
+                    weight: FontWeight.w600,
+                    color: T.muted,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Tooltip(
+                  message: '收起列表',
+                  child: GestureDetector(
+                    key: const ValueKey('yecha-mini-collapse-button'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _miniRecordsExpanded = false),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '收起',
+                            style: T.sans(
+                              size: 10.5,
+                              weight: FontWeight.w600,
+                              color: T.ink3,
+                            ),
+                          ),
+                          const SizedBox(width: 1),
+                          const Icon(
+                            Icons.expand_less_rounded,
+                            size: 16,
+                            color: T.muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: _buildRecordList(entries, compact: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniExpandBar(int count) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Tooltip(
+        message: '展开全部夜叉记录',
+        child: GestureDetector(
+          key: const ValueKey('yecha-mini-expand-toggle'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() {
+            _miniRecordsExpanded = true;
+            _miniDateOpen = false;
+          }),
+          child: Container(
+            height: 26,
+            decoration: BoxDecoration(
+              color: T.surface,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: T.line),
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.unfold_more_rounded, size: 14, color: T.muted),
+                const SizedBox(width: 4),
+                Text(
+                  '展开全部 $count 条',
+                  style: T.sans(
+                    size: 10.5,
+                    weight: FontWeight.w600,
+                    color: T.ink3,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1229,24 +1366,18 @@ class _YechaModalState extends State<YechaModal> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Container(
-                height: 17,
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                decoration: BoxDecoration(
-                  color: saved ? T.greenSoft : const Color(0x0E1B1C19),
-                  borderRadius: BorderRadius.circular(999),
+              AppButton(
+                key: const ValueKey('yecha-save-button'),
+                leading: Icon(
+                  saved ? Icons.check_rounded : Icons.save_rounded,
+                  size: 14,
+                  color: saved ? T.green : T.bone,
                 ),
-                alignment: Alignment.center,
-                child: Text(
-                  saved ? '已保存' : '未保存',
-                  key: const ValueKey('yecha-save-status'),
-                  style: T.sans(
-                    size: 9.5,
-                    weight: FontWeight.w600,
-                    color: saved ? T.green : T.muted,
-                    height: 1.1,
-                  ),
-                ),
+                variant: saved ? BtnVariant.secondary : BtnVariant.accent,
+                height: 24,
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                tooltip: saved ? '已保存，点击可再次保存' : '保存记录',
+                onPressed: _saveCurrentDay,
               ),
               const SizedBox(width: 4),
               MouseRegion(
@@ -1615,8 +1746,11 @@ class _YechaModalState extends State<YechaModal> {
     );
   }
 
-  Widget _buildRecords(List<YechaEntry> entries, {bool compact = false}) {
-    final combos = yechaHuahunComboMarkers(entries);
+  Widget _buildRecords(
+    List<YechaEntry> entries, {
+    bool compact = false,
+    bool showExpand = false,
+  }) {
     return Container(
       padding: EdgeInsets.fromLTRB(12, compact ? 8 : 11, 12, compact ? 8 : 10),
       decoration: BoxDecoration(
@@ -1661,59 +1795,67 @@ class _YechaModalState extends State<YechaModal> {
             ),
             const SizedBox(height: 8),
           ],
-          Expanded(
-            child: entries.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.nights_stay_outlined,
-                          size: 24,
-                          color: T.muted2,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '还没有夜叉记录',
-                          style: T.sans(
-                            size: 12,
-                            weight: FontWeight.w600,
-                            color: T.ink3,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '点左侧奖励添加到右侧列表，默认按当前物价估算收益',
-                          style: T.sans(size: 11, color: T.muted2),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    key: const ValueKey('yecha-record-list'),
-                    controller: _recordsScroll,
-                    padding: EdgeInsets.zero,
-                    itemCount: entries.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 7),
-                    itemBuilder: (context, index) {
-                      final entry = entries[index];
-                      final option = entry.option;
-                      if (option == null) return const SizedBox.shrink();
-                      return _YechaRecordRow(
-                        key: ValueKey('yecha-record-${entry.id}'),
-                        entry: entry,
-                        option: option,
-                        combo: combos[entry.id] ?? 0,
-                        compact: compact,
-                        onTap: () => _onRecordTap(entry, option),
-                        onEdit: () => _openEdit(entry),
-                        onDelete: () => _deleteFromRow(entry),
-                      );
-                    },
-                  ),
-          ),
+          if (compact && showExpand) ...[
+            _buildMiniExpandBar(entries.length),
+            const SizedBox(height: 7),
+          ],
+          Expanded(child: _buildRecordList(entries, compact: compact)),
         ],
       ),
+    );
+  }
+
+  Widget _buildRecordList(List<YechaEntry> entries, {bool compact = false}) {
+    final combos = yechaHuahunComboMarkers(entries);
+    if (entries.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.nights_stay_outlined,
+              size: 24,
+              color: T.muted2,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '还没有夜叉记录',
+              style: T.sans(
+                size: 12,
+                weight: FontWeight.w600,
+                color: T.ink3,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '点左侧奖励添加到右侧列表，默认按当前物价估算收益',
+              style: T.sans(size: 11, color: T.muted2),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.separated(
+      key: const ValueKey('yecha-record-list'),
+      controller: _recordsScroll,
+      padding: EdgeInsets.zero,
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 7),
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final option = entry.option;
+        if (option == null) return const SizedBox.shrink();
+        return _YechaRecordRow(
+          key: ValueKey('yecha-record-${entry.id}'),
+          entry: entry,
+          option: option,
+          combo: combos[entry.id] ?? 0,
+          compact: compact,
+          onTap: () => _onRecordTap(entry, option),
+          onEdit: () => _openEdit(entry),
+          onDelete: () => _deleteFromRow(entry),
+        );
+      },
     );
   }
 

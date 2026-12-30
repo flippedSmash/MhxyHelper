@@ -106,34 +106,85 @@ void main() {
     await tester.tap(card);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
-    expect(find.byType(TitleBar), findsOneWidget);
-    expect(tester.getSize(find.byType(AppWindow)), const Size(1280, 800));
+    expect(find.byType(StatusBar), findsOneWidget);
+    var appRect = tester.getRect(find.byType(AppWindow));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
+    expect(appRect.width, closeTo(1400, 0.1));
+    expect(appRect.height, closeTo(900, 0.1));
+    var appSize = tester.getSize(find.byType(AppWindow));
+    expect(appSize.width, closeTo(1280, 0.1));
+    expect(appSize.height, closeTo(900 / (1400 / 1280), 0.1));
+
+    tester.view.physicalSize = const Size(1000, 700);
+    await tester.pump();
+    appRect = tester.getRect(find.byType(AppWindow));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
+    expect(appRect.width, closeTo(1000, 0.1));
+    expect(appRect.height, closeTo(700, 0.1));
+    appSize = tester.getSize(find.byType(AppWindow));
+    expect(appSize.width, closeTo(1280, 0.1));
+    expect(appSize.height, closeTo(896, 0.1));
+
+    tester.view.physicalSize = const Size(1600, 900);
+    await tester.pump();
+    appRect = tester.getRect(find.byType(AppWindow));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
+    expect(appRect.width, closeTo(1600, 0.1));
+    expect(appRect.height, closeTo(900, 0.1));
+    appSize = tester.getSize(find.byType(AppWindow));
+    expect(appSize.width, closeTo(1600 / (900 / 800), 0.1));
+    expect(appSize.height, closeTo(800, 0.1));
+
+    tester.view.physicalSize = const Size(1400, 900);
+    await tester.pump();
 
     await tester.tap(find.byKey(const ValueKey('yecha-mini-toggle')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
     expect(ctrl.toolMini, isTrue);
-    expect(find.byType(TitleBar), findsNothing);
+    expect(find.byType(StatusBar), findsNothing);
     expect(find.byKey(const ValueKey('yecha-mini-shell')), findsOneWidget);
 
     tester.view.physicalSize = const Size(494, 621);
     await tester.pump();
-    expect(tester.getSize(find.byType(AppWindow)), const Size(494, 621));
-    var appRect = tester.getRect(find.byType(AppWindow));
+    appRect = tester.getRect(find.byType(AppWindow));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
     expect(appRect.width, closeTo(494, 0.1));
     expect(appRect.height, closeTo(621, 0.1));
+    var shellRect = tester.getRect(find.byKey(const ValueKey('yecha-mini-shell')));
+    expect(shellRect.width, closeTo(494, 0.1));
+    expect(shellRect.height, closeTo(621, 0.1));
 
     tester.view.physicalSize = const Size(988, 1242);
     await tester.pump();
     appRect = tester.getRect(find.byType(AppWindow));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
     expect(appRect.width, closeTo(988, 0.1));
     expect(appRect.height, closeTo(1242, 0.1));
 
     tester.view.physicalSize = const Size(371, 466);
     await tester.pump();
     appRect = tester.getRect(find.byType(AppWindow));
-    expect(appRect.width, closeTo(494 * 466 / 621, 0.1));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
+    expect(appRect.width, closeTo(371, 0.1));
     expect(appRect.height, closeTo(466, 0.1));
+    shellRect = tester.getRect(find.byKey(const ValueKey('yecha-mini-shell')));
+    expect(shellRect.width, closeTo(371, 0.1));
+    expect(shellRect.height, closeTo(466, 0.1));
+
+    tester.view.physicalSize = const Size(720, 500);
+    await tester.pump();
+    appRect = tester.getRect(find.byType(AppWindow));
+    expect(appRect.left, closeTo(0, 0.1));
+    expect(appRect.top, closeTo(0, 0.1));
+    expect(appRect.width, closeTo(720, 0.1));
+    expect(appRect.height, closeTo(500, 0.1));
 
     tester.view.physicalSize = const Size(494, 621);
     await tester.pump();
@@ -142,7 +193,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
     expect(ctrl.toolMini, isFalse);
-    expect(find.byType(TitleBar), findsOneWidget);
+    expect(find.byType(StatusBar), findsOneWidget);
     expect(find.byKey(const ValueKey('yecha-mini-shell')), findsNothing);
   });
 }

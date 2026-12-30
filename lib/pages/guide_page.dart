@@ -123,12 +123,22 @@ class _GuidePageState extends State<GuidePage> {
         _detailScrollCtrl.jumpTo(0);
       }
     });
-    await _loadDetail(route, force: true);
+    await _loadDetail(route);
   }
 
   Future<void> _loadDetail(_GuideDetailRoute route, {bool force = false}) async {
     final token = ++_detailToken;
     route.requestToken = token;
+    if (force) {
+      setState(() {
+        if (route.article == null) {
+          route.loading = true;
+          route.error = null;
+        } else {
+          route.refreshing = true;
+        }
+      });
+    }
     try {
       final article = await widget.controller.guideRepository.loadArticle(route.feedId, force: force);
       if (!mounted || !_routes.contains(route) || route.requestToken != token) return;
@@ -136,22 +146,25 @@ class _GuidePageState extends State<GuidePage> {
         route.article = article;
         route.error = null;
         route.loading = false;
+        route.refreshing = false;
       });
     } catch (e) {
       if (!mounted || !_routes.contains(route) || route.requestToken != token) return;
+      if (force && route.article != null) {
+        setState(() => route.refreshing = false);
+        widget.controller.pushToast('刷新失败，请检查网络后重试', ToastTone.error);
+        return;
+      }
       setState(() {
         route.error = _friendlyError(e);
         route.loading = false;
+        route.refreshing = false;
       });
     }
   }
 
   void _retryDetail(_GuideDetailRoute route) {
-    if (!_routes.contains(route) || route.loading) return;
-    setState(() {
-      route.loading = true;
-      route.error = null;
-    });
+    if (!_routes.contains(route) || route.loading || route.refreshing) return;
     _loadDetail(route, force: true);
   }
 
@@ -273,6 +286,23 @@ class _GuidePageState extends State<GuidePage> {
               overflow: TextOverflow.ellipsis,
               style: T.sans(size: 12.5, weight: FontWeight.w600, color: T.ink2),
             ),
+          ),
+          const SizedBox(width: 10),
+          AppButton(
+            key: const ValueKey('guide-detail-refresh'),
+            label: route.loading || route.refreshing ? '刷新中' : '刷新',
+            variant: BtnVariant.secondary,
+            height: 30,
+            fontSize: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            leading: Icon(
+              Icons.refresh_rounded,
+              size: 14,
+              color: route.loading || route.refreshing ? T.muted2 : T.ink3,
+            ),
+            onPressed: route.loading || route.refreshing
+                ? null
+                : () => _loadDetail(route, force: true),
           ),
         ],
       ),
@@ -434,7 +464,7 @@ class _GuidePageState extends State<GuidePage> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 660),
                   child: Text(
-                    '日常活动、副本、奇遇、看戏与神器攻略一页查全；支持标题模糊查询和拼音首字母查询。',
+                    '日常活动、副本、奇遇、看戏与神器攻略一页查全；支持标题模糊查询和拼音首字母查询。资源来自大神小金金。',
                     style: T.sans(size: 13, color: T.muted, height: 1.6),
                   ),
                 ),
@@ -455,7 +485,7 @@ class _GuidePageState extends State<GuidePage> {
                 const Icon(Icons.auto_stories_outlined, size: 15, color: T.blue),
                 const SizedBox(width: 6),
                 Text(
-                  '5 大分类 · 在线同步',
+                  '5 大分类 · 本地缓存',
                   style: T.sans(size: 12, weight: FontWeight.w600, color: T.ink3),
                 ),
               ],
@@ -819,6 +849,7 @@ class _GuideDetailRoute {
   GuideArticle? article;
   String? error;
   bool loading = true;
+  bool refreshing = false;
   int requestToken = 0;
   double scrollOffset = 0;
 }
