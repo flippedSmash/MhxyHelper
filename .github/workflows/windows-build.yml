@@ -47,7 +47,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp "${GITHUB_WORKSPACE}/dist/MhxyHelper-Windows-x64.zip" .
-          git switch --orphan
+          git switch --orphan artifact
           git add MhxyHelper-Windows-x64.zip
           git commit -m "build: publish Windows artifact for run ${GITHUB_RUN_ID}"
           git -c "http.extraHeader=Authorization: Bearer ${GIT_TOKEN}" push --force origin "HEAD:refs/heads/${branch}"
