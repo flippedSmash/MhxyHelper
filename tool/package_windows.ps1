@@ -17,6 +17,31 @@ $root = Split-Path -Parent $PSScriptRoot
 $appName = "MhxyHelper"
 $stageName = "MhxyHelper-Windows-x64"
 
+function Find-VcRuntimeDirectory {
+  $candidates = @()
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+  if (Test-Path $vswhere) {
+    $installations = & $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($installations) { $candidates += $installations }
+  }
+  $candidates += @(
+    (Join-Path $env:ProgramFiles "Microsoft Visual Studio\2022\Community"),
+    (Join-Path $env:ProgramFiles "Microsoft Visual Studio\2022\Professional"),
+    (Join-Path $env:ProgramFiles "Microsoft Visual Studio\2022\Enterprise"),
+    (Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\2022\BuildTools")
+  )
+  foreach ($root in ($candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique)) {
+    $redistRoot = Join-Path $root "VC\Redist\MSVC"
+    if (-not (Test-Path $redistRoot)) { continue }
+    $crtDirs = Get-ChildItem -Path $redistRoot -Directory |
+      ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
+      Where-Object { Test-Path (Join-Path $_ "vcruntime140_1.dll") } |
+      Sort-Object -Descending
+    if ($crtDirs) { return ($crtDirs | Select-Object -First 1) }
+  }
+  return $null
+}
+
 if (-not $FlutterBin) {
   $cmd = Get-Command flutter -ErrorAction SilentlyContinue
   if ($cmd) { $FlutterBin = $cmd.Source }
@@ -82,6 +107,14 @@ $stage = Join-Path $dist $stageName
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -Path (Join-Path $releaseDir "*") -Destination $stage -Recurse -Force
+
+# Ship the MSVC runtime DLLs next to the executable so the app starts on
+# Windows machines without the Visual C++ Redistributable installed.
+$crtDir = Find-VcRuntimeDirectory
+if (-not $crtDir) {
+  throw "找不到 Microsoft.VC143.CRT 运行库目录，无法随包附带 VCRUNTIME140_1.dll"
+}
+Copy-Item -Path (Join-Path $crtDir "*.dll") -Destination $stage -Force
 
 $notes = @"
 MhxyHelper Windows 版使用说明

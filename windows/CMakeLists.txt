@@ -10,10 +10,6 @@ set(BINARY_NAME "MhxyHelper")
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)
 
-# Statically link the MSVC runtime so the packaged app runs without requiring
-# the Visual C++ Redistributable to be installed on the user's machine.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-
 # Define build configuration option.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)
